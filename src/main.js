@@ -5,8 +5,10 @@ import { createPerformance } from './performance.js';
 import { models, modelById, loadAsset, instantiateAsset } from './models.js';
 import { editorMaxDistance } from './framing.js';
 import { $, $$, toast, keyBelongsToControl, formatPrecise, downloadURL, downloadBlob } from './ui.js';
+import { icon } from './studio-icons.js';
 import './style.css';
 import './ux.css';
+import './performance.css';
 
 // ===========================================================================
 // Constants
@@ -67,11 +69,14 @@ function rangeFieldHTML({ id, label, value, min, max, step, unit }) {
 
 $('#app').innerHTML = `
 <header>
-  <a class="brand" href="./v2.html"><b class="logo">H</b> HyperStage <span>STUDIO</span></a>
+  <a class="brand" href="./v2.html"><svg class="studio-mark" width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+    <path fill="currentColor" d="M7 5h7l-2 10h11l2-10h7l-5 26h-7l2-10H11L9 31H2z"/>
+    <path d="M18 12v12" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+  </svg>HyperStage <span>STUDIO</span></a>
   <div class="project-name"><span id="project-title">Untitled performance</span> <span class="project-tag">本機專案</span></div>
   <a id="inside-identity-link" class="header-link" href="./inside-identity.html" title="8 位角色的 INSIDE IDENTITY 舞台">✦ <span>INSIDE IDENTITY</span></a>
   <button id="save" title="下載 JSON 專案檔">↥ 儲存專案</button>
-  <button id="shot" class="primary" title="下載目前畫面 PNG">▣ 擷取畫面</button>
+  <button id="shot" aria-label="擷取畫面" class="primary" title="下載目前畫面 PNG">${icon('camera')}<span>擷取畫面</span></button>
 </header>
 <main>
   <aside class="library">
@@ -92,8 +97,8 @@ $('#app').innerHTML = `
     <div class="viewport-bar">
       <span><i class="live-dot"></i> 舞台預覽 <small>REALTIME 3D</small></span>
       <div>
-        <button id="grid" class="tool active" aria-pressed="true" title="顯示網格 (G)">▦ 網格</button>
-        <button id="reset-camera" class="tool" title="重設視角 (R)">⌖ 重設視角</button>
+        <button id="grid" aria-label="顯示網格" class="tool active" aria-pressed="true" title="顯示網格 (G)">${icon('grid')}<span>網格</span></button>
+        <button id="reset-camera" aria-label="重設視角" class="tool" title="重設視角 (R)">${icon('reset')}<span>重設視角</span></button>
       </div>
     </div>
     <div id="viewport">

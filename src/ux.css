@@ -1,7 +1,6 @@
 /* ==========================================================================
-   UX layer — loaded after style.css and performance.css.
-   Adds loading feedback, clearer controls, the show's start card, segment
-   timeline, bigger touch targets and motion that respects reduced-motion.
+   Shared interactions and the studio editor. Theatre-specific layout and
+   controls follow in performance.css.
    ========================================================================== */
 
 :root {
@@ -22,9 +21,12 @@ button:disabled { cursor: not-allowed; }
 /* --------------------------------------------------------------------------
    Header
    -------------------------------------------------------------------------- */
-#show-exit-header { display: none; }
-.show-mode #show-exit-header { display: inline-block; margin-left: auto; }
-.show-mode #shot { margin-left: 0; }
+.studio-icon {
+  display: block; width: 18px; height: 18px; flex: none;
+}
+.studio-mark { color: var(--accent); }
+#shot, .viewport-bar .tool { display: inline-flex; align-items: center; gap: 6px; }
+body:not(.show-mode) .theatre-only { display: none; }
 .header-link {
   display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 6px;
   border: 1px solid #5a2231; background: #2a1419; color: #ff8fa3; text-decoration: none;
@@ -106,17 +108,17 @@ button:disabled { cursor: not-allowed; }
 .shortcut-hint { text-align: right; }
 
 /* Filled range tracks, driven by --progress. */
-#scrub, #show-scrub, #show-volume {
+#scrub {
   -webkit-appearance: none; appearance: none;
   height: 6px; border-radius: 6px; cursor: pointer;
   background: linear-gradient(90deg, var(--accent) var(--progress, 0%), #3a3446 var(--progress, 0%));
 }
-#scrub::-webkit-slider-thumb, #show-scrub::-webkit-slider-thumb, #show-volume::-webkit-slider-thumb {
+#scrub::-webkit-slider-thumb {
   -webkit-appearance: none; appearance: none;
   width: 14px; height: 14px; border-radius: 50%;
   background: #fff; border: 2px solid var(--accent); box-shadow: 0 1px 4px #0008;
 }
-#scrub::-moz-range-thumb, #show-scrub::-moz-range-thumb, #show-volume::-moz-range-thumb {
+#scrub::-moz-range-thumb {
   width: 12px; height: 12px; border-radius: 50%;
   background: #fff; border: 2px solid var(--accent);
 }
@@ -127,24 +129,6 @@ button:disabled { cursor: not-allowed; }
    -------------------------------------------------------------------------- */
 #toast { box-shadow: 0 10px 30px #0007; max-width: min(90vw, 520px); text-align: center; z-index: 50; }
 #toast[data-tone="error"] { background: #ffc2cb; color: #3a1119; }
-
-/* --------------------------------------------------------------------------
-   Show: side panel
-   -------------------------------------------------------------------------- */
-.performance-panel { scrollbar-width: thin; }
-.panel-title {
-  font-size: 12px; font-weight: 600; margin: 4px 0 8px; color: #e5d7f3;
-}
-.panel-title span { font-size: 9px; letter-spacing: 1px; color: #7d6f8c; font-weight: 400; }
-
-#lyric-list { margin-top: 0; max-height: 240px; scroll-behavior: auto; border-radius: 8px; }
-#lyric-list button {
-  display: flex; gap: 10px; align-items: baseline; border-radius: 6px; padding: 7px 10px;
-}
-#lyric-list button small { color: #5f5470; font-size: 9px; font-family: monospace; flex-shrink: 0; }
-#lyric-list button:hover { background: #2a2234; color: #d9c6ea; }
-#lyric-list button.selected { color: #fff1ff; background: #3a2a4a; box-shadow: inset 2px 0 0 var(--accent); }
-#lyric-list button.selected small { color: var(--accent); }
 
 .panel-group {
   border-top: 1px solid var(--line); margin-top: 16px; padding-top: 4px;
@@ -199,11 +183,23 @@ button:disabled { cursor: not-allowed; }
 #chapter-title.enter { animation: hs-fade-right .6s ease-out both; }
 #story-prop.enter { animation: hs-pop .7s cubic-bezier(.2, 1.4, .4, 1) both; }
 #current-lyric {
-  /* A karaoke-style sweep driven by --lyric-progress. */
-  background: linear-gradient(90deg, #ffb8e6 var(--lyric-progress, 0%), #fff6fd var(--lyric-progress, 0%));
-  -webkit-background-clip: text; background-clip: text;
-  color: transparent !important; -webkit-text-fill-color: transparent;
+  text-wrap: balance; overflow-wrap: anywhere;
   text-shadow: none; filter: drop-shadow(0 2px 6px #000c);
+}
+/* An inline gradient is sliced at each wrap point. The highlight can finish
+   one line before advancing to the next, with no per-frame text measurement. */
+@media (forced-colors: none) {
+  #current-lyric > span {
+    box-decoration-break: slice;
+    background: linear-gradient(90deg, var(--accent) var(--lyric-progress, 0%), #fff var(--lyric-progress, 0%));
+    -webkit-background-clip: text; background-clip: text;
+    color: transparent; -webkit-text-fill-color: transparent;
+  }
+}
+#story-prop:not(:empty) {
+  width: fit-content; max-width: calc(100% - 2rem); margin-inline: auto;
+  padding: .26em .8em; border-radius: .65em;
+  background: #16112ac9; line-height: 1.45; text-wrap: balance;
 }
 #current-lyric.enter { animation: hs-rise .45s ease-out both; }
 
@@ -221,7 +217,6 @@ button:disabled { cursor: not-allowed; }
   background: #1c1628e6; border: 1px solid #4a3b5e; box-shadow: 0 20px 60px #000a;
   max-width: min(420px, 88%);
 }
-.start-kicker { font-size: 9px; letter-spacing: 3px; color: #b69fd6; }
 .start-title { font-size: 24px; color: #fff0ff; letter-spacing: 1px; }
 .start-button {
   display: inline-flex; align-items: center; gap: 12px; margin-top: 6px;
@@ -241,7 +236,7 @@ button:disabled { cursor: not-allowed; }
 #start-card.failed .start-icon { font-size: 0; }
 #start-card.failed .start-icon::before { font-size: 16px; }
 .start-progress { width: 100%; height: 3px; border-radius: 3px; background: #ffffff18; overflow: hidden; }
-.start-progress > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s ease-out; }
+.start-progress > i { display: block; height: 100%; width: 0; background: var(--accent); }
 #start-card:not(.loading) .start-progress { visibility: hidden; }
 #start-detail { margin: 0; font-size: 11px; color: #b6a6c6; }
 .start-keys { margin: 0; font-size: 10px; color: #7c6f8b; letter-spacing: .5px; }
@@ -254,90 +249,10 @@ button:disabled { cursor: not-allowed; }
 }
 #seek-flash.show { animation: hs-flash .9s ease-out both; }
 
-/* --------------------------------------------------------------------------
-   Show: transport
-   -------------------------------------------------------------------------- */
-.show-transport { height: auto; padding: 14px 24px 16px; }
-.show-controls { display: flex; align-items: center; gap: 8px; margin-bottom: 14px !important; flex-wrap: nowrap; }
-.show-controls > button { flex-shrink: 0; }
-.show-controls #show-play { min-width: 118px; }
-.show-controls #show-play.is-playing { background: #ffd88a; border-color: #ffd88a; color: #33240a; }
-.show-spacer { flex: 1; }
-.show-transport label.show-loop { margin-left: 0; white-space: nowrap; }
-.volume { display: inline-flex; align-items: center; gap: 4px; }
-.volume button, #show-fullscreen, #show-prev, #show-next, #show-prev-song, #show-next-song {
-  background: transparent; border-color: transparent; padding: 6px 8px;
-}
-.volume button:hover, #show-fullscreen:hover, #show-prev:hover, #show-next:hover, #show-prev-song:hover, #show-next-song:hover {
-  background: #2d2638; border-color: #4a3d5c;
-}
-#show-volume { width: 84px; margin: 0; height: 4px; }
-#show-clock { white-space: nowrap; }
-
-.show-timeline { display: flex; flex-direction: column; gap: 8px; }
-.show-transport #show-scrub { margin: 0; }
-.show-markers { display: flex; gap: 3px; justify-content: stretch !important; margin-top: 0 !important; }
-.show-markers button {
-  flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  padding: 5px 4px !important; border-radius: 4px !important;
-  background: #231d2c !important; color: #9c87ac; text-align: center;
-  border-top: 2px solid #3a3046 !important;
-}
-.show-markers button:hover { background: #2f2640 !important; color: #e4d2f5; }
-.show-markers button.selected { color: #f3dfff; background: #3a2a4a !important; border-top-color: var(--accent) !important; }
-.show-markers .intro-segment { color: #7a6c88; }
-
-/* Fullscreen: the stage and its transport fill the screen. */
-.workspace:fullscreen { background: #111116; height: 100vh; width: 100vw; }
-.workspace:fullscreen #viewport { flex: 1 1 auto; min-height: 0; height: auto; }
-.workspace:-webkit-full-screen { background: #111116; height: 100vh; width: 100vw; }
-.workspace:-webkit-full-screen #viewport { flex: 1 1 auto; min-height: 0; height: auto; }
-
-/* --------------------------------------------------------------------------
-   Responsive
-   -------------------------------------------------------------------------- */
 @media (max-width: 1050px) {
   .shortcut-hint { display: none; }
 }
-
-@media (max-width: 760px) {
-  .show-controls { flex-wrap: wrap; gap: 6px; }
-  /* Icon-only play button so the whole row fits on a phone. */
-  .show-controls #show-play { font-size: 0; min-width: 64px; flex: 1 1 64px; max-width: 120px; }
-  .show-controls #show-play::before { content: '▶'; font-size: 16px; }
-  .show-controls #show-play.is-playing::before { content: 'Ⅱ'; }
-  .show-controls #show-play:disabled::before { content: '…'; }
-  .show-spacer { display: none; }
-  #show-volume { display: none; }
-  /* Lines are one tap away in the lyric list; the row keeps the song buttons. */
-  #show-prev, #show-next { display: none; }
-  .show-loop span { display: none; }
-  .show-loop::after { content: '↻'; font-size: 14px; }
-  .show-controls { gap: 4px; }
-  #show-clock { order: 10; width: 100%; text-align: center; }
-  .start-title { font-size: 20px; }
-  .start-inner { padding: 20px 22px; }
-  .start-keys { display: none; }
-  .show-mode #show-exit-header { font-size: 10px; padding: 8px; }
-}
-
-@media (max-height: 560px) and (orientation: landscape) {
-  .show-transport { padding: 6px 14px 8px; }
-  .show-controls { margin-bottom: 6px !important; }
-  .show-timeline { gap: 4px; }
-  .show-markers button { padding: 2px 4px !important; font-size: 9px; }
-  .start-inner { padding: 14px 20px; gap: 6px; }
-  .start-title { font-size: 17px; }
-  .start-keys, .start-kicker { display: none; }
-  .start-button { padding: 8px 20px 8px 10px; font-size: 13px; }
-  .start-icon { width: 28px; height: 28px; }
-}
-
-/* Touch screens get larger hit areas. */
 @media (pointer: coarse) {
-  .show-controls button { min-height: 40px; min-width: 40px; }
-  .show-markers button { min-height: 32px; }
-  #lyric-list button { padding: 10px; }
   #keys .key { font-size: 16px; padding: 6px; }
   .stepper button { min-width: 36px; min-height: 32px; }
 }
@@ -362,67 +277,3 @@ button:disabled { cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
 }
-
-/* ---------------------------------------------------------------------------
-   Song selection screen
-   --------------------------------------------------------------------------- */
-.start-songs {
-  margin-top: 2px; padding: 8px 18px; border-radius: 999px; font-size: 12px;
-  background: transparent; border: 1px solid #6b5a86; color: #dcc8f5;
-}
-.start-songs:hover { background: #2e2540; border-color: #bca8ff; }
-#song-menu {
-  position: absolute; inset: 0; z-index: 6; pointer-events: auto;
-  display: grid; place-items: center; padding: 16px;
-  background: #0f0b17e0; backdrop-filter: blur(6px);
-  animation: hs-fade .25s ease-out both;
-}
-#song-menu[hidden] { display: none; }
-.song-menu-inner {
-  width: min(920px, 100%); max-height: 100%; overflow: auto;
-  display: flex; flex-direction: column; gap: 14px;
-  padding: 22px 24px; border-radius: 18px;
-  background: #1c1628f2; border: 1px solid #4a3b5e; box-shadow: 0 20px 60px #000a;
-}
-.song-menu-head { display: flex; align-items: flex-start; justify-content: space-between; }
-.song-menu-head h3 { font-size: 22px; color: #fff0ff; margin: 6px 0 0; font-weight: 700; }
-#song-menu-close { background: transparent; border: 0; font-size: 16px; color: #b69fd6; padding: 6px 10px; }
-.song-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
-.song-card {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 5px; text-align: left;
-  padding: 14px 16px; border-radius: 12px; background: #241e30; border: 1px solid #3b3150;
-}
-.song-card:hover { background: #2e2540; border-color: #8f78b8; }
-.song-card.selected { background: #3a2b4d; border-color: #bca8ff; }
-.song-card small { font-size: 9px; letter-spacing: 2px; color: #8f7fa6; }
-.song-card strong { font-size: 14px; line-height: 1.35; color: #f6e8ff; }
-.song-card span { font-size: 11px; color: #c7b3e0; }
-.song-card em { font-style: normal; font-size: 11px; color: #ffdc91; }
-.song-card i { font-style: normal; font-size: 9px; color: #7f7392; line-height: 1.6; }
-.song-card.selected small::after { content: ' · 目前歌曲'; color: #bca8ff; }
-.song-card .song-languages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; width: 100%; margin-top: 5px; }
-.song-languages .language-option { min-height: 44px; padding: 6px 4px; font-size: 12px; text-align: center; }
-.song-languages .language-option.selected { background: #bca8ff; color: #221c37; border-color: #bca8ff; }
-@media (max-width: 760px) {
-  .song-menu-inner { padding: 16px; }
-  .song-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
-  .song-card { padding: 10px 12px; }
-  .song-card i { display: none; }
-  #show-songs span, #show-pv span { display: none; }
-  #show-songs { padding: 6px 8px; }
-  .show-controls #show-play { min-width: 48px; flex-basis: 48px; }
-}
-@media (max-width: 420px) { .song-grid { grid-template-columns: 1fr; } }
-@media (max-width: 380px) {
-  .show-controls button { min-width: 36px; padding-left: 4px; padding-right: 4px; }
-  .show-transport > div.show-controls:first-child { gap: 4px; }
-}
-#song-menu.required #song-menu-close { display: none; }
-
-/* Link to the song's PV page, styled like the transport buttons. */
-.show-pv {
-  display: inline-flex; align-items: center; gap: 4px; padding: 8px 12px; border-radius: 6px;
-  background: linear-gradient(90deg, #ff6fae, #9b7bff); color: #fff; font-weight: 700; text-decoration: none;
-  border: 1px solid #ffb3d6; white-space: nowrap; flex-shrink: 0;
-}
-.show-pv:hover { filter: brightness(1.1); }

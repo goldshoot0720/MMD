@@ -10,7 +10,9 @@ import {
   $, formatClock, loadPrefs, savePrefs,
   fullscreenSupported, isFullscreen, toggleFullscreen, keepAwake,
 } from './ui.js';
-import './performance.css';
+import { icon } from './studio-icons.js';
+
+const coverHue = number => (number - 1) * 47;
 
 // ===========================================================================
 // Constants
@@ -43,7 +45,7 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
 
   // The current song. Everything song-specific is read through these bindings,
   // which selectSong() swaps together.
-  let song = songById(prefs.song) || songs[0];
+  let song = songById(new URLSearchParams(location.search).get('song')) || songById(prefs.song) || songs[0];
   let { chapters, lyrics, cues: originalCues } = song;
   const introLabel = () => (originalCues[0].time > 0.05 ? `${originalCues[0].time.toFixed(2)} 秒前奏` : '無前奏');
 
@@ -71,9 +73,7 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     castRequest: 0,
     lastCue: -2,
     lastChapter: -2,
-    welcome: true,         // show the big start card until the first play
-    chosen: false,         // every visit starts on the song menu; nothing loads until a pick
-    autoplay: true,        // start by itself once the cast (and music) are ready
+    autoplay: false,       // Initial preview is silent until the listener starts it.
     autoBlocked: false,    // the browser refused to start audio without a click
     ended: false,          // reached the end with loop off
     lastUserScroll: 0,
@@ -124,113 +124,125 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
 
   const headerExit = document.createElement('button');
   headerExit.id = 'show-exit-header';
-  headerExit.textContent = '✎ 編輯器';
+  headerExit.className = 'theatre-only';
+  headerExit.innerHTML = `${icon('edit')}編輯器`;
   headerExit.title = '返回編輯器';
   $('header').insertBefore(headerExit, $('#shot'));
 
-  const ui = document.createElement('section');
+  const panelToggle = document.createElement('button');
+  panelToggle.className = 'theatre-only';
+  panelToggle.id = 'panel-toggle';
+  panelToggle.setAttribute('aria-controls', 'theatre-sidebar');
+  panelToggle.innerHTML = `${icon('panel')}<span>選歌</span>`;
+  $('.brand').after(panelToggle);
+  panelToggle.insertAdjacentHTML('afterend', '<span class="theatre-only theatre-title">歌詞劇場</span>');
+
+  const ui = document.createElement('dialog');
   ui.className = 'performance-panel';
-  ui.hidden = true;
+  ui.id = 'theatre-sidebar';
   ui.setAttribute('aria-label', '歌詞劇場控制');
   ui.innerHTML = `
     <div class="show-heading">
-      <div>
-        <span id="show-kicker">LYRIC THEATRE / 01</span>
-        <h2 id="show-song-title"></h2>
-        <p id="show-song-subtitle"></p>
+      <div class="sleeve"></div>
+      <div class="sleeve-tools">
+        <button id="show-songs" title="選擇歌曲 (S)">${icon('song')}選歌</button>
+        <button id="close-sidebar" aria-label="收合側欄">${icon('close')}</button>
       </div>
-      <button id="exit-show">返回編輯器 ↗</button>
+      <h2 id="show-song-title"></h2>
+      <p id="show-song-subtitle"></p>
     </div>
-    <label class="song-picker">選擇歌曲
-      <select id="song-select">
-        <option value="" disabled hidden>請先選擇歌曲</option>
-        ${songGroups.map(group => `<optgroup label="PV ${String(group.number).padStart(2, '0')} · ${group.title}">${group.variants.map(s => `<option value="${s.id}">${s.languageLabel} · ${s.title}</option>`).join('')}</optgroup>`).join('')}
-      </select>
-    </label>
-    <div class="show-note"></div>
+    <div class="versions" aria-label="歌曲語言" role="group"></div>
+    <div class="panel-views" aria-label="演出面板" role="group">
+      <button data-view-panel="show-chapters" aria-pressed="true">${icon('chapters')}章節</button>
+      <button data-view-panel="lyric-list" aria-pressed="false">${icon('lyrics')}歌詞</button>
+      <button data-view-panel="show-settings" aria-pressed="false">${icon('sliders')}設定</button>
+    </div>
+    <nav class="show-chapters" id="show-chapters" aria-label="演出章節"></nav>
+    <div id="lyric-list" hidden></div>
+    <div id="show-settings" hidden>
+      <details class="panel-group" open>
+        <summary>雙人互動</summary>
+        <p class="pair-names" id="pair-names"></p>
+        <label class="toggle-row">互動模式
+          <select id="couple-mode">
+            ${COUPLE_MODES.map(m => `<option value="${m.value}">${m.label}</option>`).join('')}
+          </select>
+        </label>
+        <p id="couple-status" class="status-line" role="status"></p>
+      </details>
 
-    <div class="show-chapters" id="show-chapters" role="list"></div>
+      <details class="panel-group" open>
+        <summary>舞蹈編排</summary>
+        <label class="toggle-row">骨架舞蹈<input id="dance-enabled" type="checkbox" checked></label>
+        <label class="toggle-row">節奏 BPM
+          <span class="stepper">
+            <button type="button" data-bpm-step="-5" aria-label="BPM 減 5">−</button>
+            <input id="dance-bpm" type="number" min="60" max="200" value="120" inputmode="numeric">
+            <button type="button" data-bpm-step="5" aria-label="BPM 加 5">＋</button>
+          </span>
+        </label>
+        <label class="toggle-row" for="dance-intensity">動作幅度 <output id="dance-intensity-value">85%</output></label>
+        <input aria-label="動作幅度" id="dance-intensity" type="range" min="0.3" max="1" step="0.05" value="0.85">
+        <p id="dance-status" class="status-line" role="status">準備骨架…</p>
+        <p class="hint">原創循環編舞 · 預設為各曲分析的 BPM，可自行調整。無骨架模型僅呈現走位。</p>
+      </details>
 
-    <h3 class="panel-title">歌詞 <span>點選跳轉</span></h3>
-    <div id="lyric-list"></div>
+      <details class="panel-group">
+        <summary>角色分配</summary>
+        <div class="cast-map">
+          ${Array.from({ length: MAX_PERFORMER_COUNT }, (_, i) => `
+            <label><span data-cast-name="${i}"></span>
+              <select data-cast="${i}">
+                ${models.map(m => `<option value="${m.id}">${m.name} · ${m.format}</option>`).join('')}
+              </select>
+            </label>`).join('')}
+        </div>
+        <button id="reset-cast" class="subtle">↺ 恢復預設角色</button>
+      </details>
 
-    <details class="panel-group" open>
-      <summary>雙人互動</summary>
-      <p class="pair-names" id="pair-names"></p>
-      <label class="toggle-row">互動模式
-        <select id="couple-mode">
-          ${COUPLE_MODES.map(m => `<option value="${m.value}">${m.label}</option>`).join('')}
-        </select>
-      </label>
-      <p id="couple-status" class="status-line" role="status"></p>
-    </details>
+      <details class="panel-group">
+        <summary>音樂與鏡頭</summary>
+        <div class="show-note"></div>
+        <p id="audio-status" class="status-line">正在載入原曲…</p>
+        <button id="song-audio" class="wide dashed">＋ 匯入歌曲音檔</button>
+        <input id="audio-file" type="file" accept="audio/*" hidden>
+        <div class="button-row">
+          <button id="restore-song">↺ 載入原曲與 LRC</button>
+          <button id="remove-audio" hidden>移除音檔</button>
+        </div>
+        <label class="toggle-row">分鏡鏡頭<input id="cinematic" type="checkbox" checked></label>
+        <p class="hint">取消分鏡鏡頭即可自行拖曳、縮放視角。</p>
+      </details>
 
-    <details class="panel-group" open>
-      <summary>舞蹈編排</summary>
-      <label class="toggle-row">骨架舞蹈<input id="dance-enabled" type="checkbox" checked></label>
-      <label class="toggle-row">節奏 BPM
-        <span class="stepper">
-          <button type="button" data-bpm-step="-5" aria-label="BPM 減 5">−</button>
-          <input id="dance-bpm" type="number" min="60" max="200" value="120" inputmode="numeric">
-          <button type="button" data-bpm-step="5" aria-label="BPM 加 5">＋</button>
-        </span>
-      </label>
-      <label class="toggle-row">動作幅度 <output id="dance-intensity-value">85%</output></label>
-      <input id="dance-intensity" type="range" min="0.3" max="1" step="0.05" value="0.85">
-      <p id="dance-status" class="status-line" role="status">準備骨架…</p>
-      <p class="hint">原創循環編舞 · 預設為各曲分析的 BPM，可自行調整。無骨架模型僅呈現走位。</p>
-    </details>
+      <details class="panel-group">
+        <summary>鍵盤快捷鍵</summary>
+        <dl class="shortcuts">
+          <dt>Space</dt><dd>播放／暫停</dd>
+          <dt>← →</dt><dd>倒退／快轉 ${SEEK_STEP} 秒</dd>
+          <dt>↑ ↓</dt><dd>上一句／下一句</dd>
+          <dt>[ ]</dt><dd>上一幕／下一幕</dd>
+          <dt>Home</dt><dd>回到開頭</dd>
+          <dt>M</dt><dd>靜音</dd>
+          <dt>F</dt><dd>全螢幕</dd>
+          <dt>L</dt><dd>單曲循環</dd>
+          <dt>C</dt><dd>分鏡鏡頭</dd>
+          <dt>S</dt><dd>選擇歌曲</dd>
+          <dt>N P</dt><dd>下一首／上一首</dd>
+          <dt>Esc</dt><dd>關閉選歌／返回編輯器</dd>
+        </dl>
+      </details>
+    </div>
+    <a id="show-pv" class="show-pv" href="./" target="_blank" rel="noopener">${icon('video')}觀看本曲 PV ${icon('arrow')}</a>`;
+  $('.workspace').before(ui);
 
-    <details class="panel-group">
-      <summary>角色分配</summary>
-      <div class="cast-map">
-        ${Array.from({ length: MAX_PERFORMER_COUNT }, (_, i) => `
-          <label><span data-cast-name="${i}"></span>
-            <select data-cast="${i}">
-              ${models.map(m => `<option value="${m.id}">${m.name} · ${m.format}</option>`).join('')}
-            </select>
-          </label>`).join('')}
-      </div>
-      <button id="reset-cast" class="subtle">↺ 恢復預設角色</button>
-    </details>
-
-    <details class="panel-group">
-      <summary>音樂與鏡頭</summary>
-      <p id="audio-status" class="status-line">正在載入原曲…</p>
-      <button id="song-audio" class="wide dashed">＋ 匯入歌曲音檔</button>
-      <input id="audio-file" type="file" accept="audio/*" hidden>
-      <div class="button-row">
-        <button id="restore-song">↺ 載入原曲與 LRC</button>
-        <button id="remove-audio" hidden>移除音檔</button>
-      </div>
-      <label class="toggle-row">分鏡鏡頭<input id="cinematic" type="checkbox" checked></label>
-      <p class="hint">取消分鏡鏡頭即可自行拖曳、縮放視角。</p>
-    </details>
-
-    <details class="panel-group">
-      <summary>鍵盤快捷鍵</summary>
-      <dl class="shortcuts">
-        <dt>Space</dt><dd>播放／暫停</dd>
-        <dt>← →</dt><dd>倒退／快轉 ${SEEK_STEP} 秒</dd>
-        <dt>↑ ↓</dt><dd>上一句／下一句</dd>
-        <dt>[ ]</dt><dd>上一幕／下一幕</dd>
-        <dt>Home</dt><dd>回到開頭</dd>
-        <dt>M</dt><dd>靜音</dd>
-        <dt>F</dt><dd>全螢幕</dd>
-        <dt>L</dt><dd>單曲循環</dd>
-        <dt>C</dt><dd>分鏡鏡頭</dd>
-        <dt>S</dt><dd>選擇歌曲</dd>
-        <dt>N P</dt><dd>下一首／上一首</dd>
-        <dt>Esc</dt><dd>關閉選歌／返回編輯器</dd>
-      </dl>
-    </details>`;
-  $('main').append(ui);
-
+  $('#grid').insertAdjacentHTML('beforebegin', `
+    <button class="theatre-only tool" id="full-songs" aria-label="選擇歌曲" title="選擇歌曲 (S)">${icon('song')}<span>選歌</span></button>
+    <button class="theatre-only tool" id="show-names" aria-pressed="true" title="顯示角色名稱" aria-label="顯示角色名稱">${icon('names')}<span>角色名稱</span></button>`);
   const overlay = document.createElement('div');
   overlay.className = 'show-overlay';
   overlay.hidden = true;
   overlay.innerHTML = `
-    <div id="chapter-title"></div>
+    <div class="chapter-badge">${icon('wave')}<span id="chapter-title"></span></div>
     <div id="cast-labels"></div>
     <div id="story-prop"></div>
     <div class="subtitle">
@@ -240,67 +252,68 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     </div>
     <div id="start-card" role="dialog" aria-label="開始演出">
       <div class="start-inner">
-        <span class="start-kicker">LYRIC THEATRE</span>
         <strong class="start-title" id="start-title"></strong>
         <button id="start-play" class="start-button" disabled>
-          <span class="start-icon" aria-hidden="true">▶</span>
+          <span class="start-icon" aria-hidden="true">${icon('play')}</span>
           <span id="start-label">準備角色中…</span>
         </button>
         <div class="start-progress" aria-hidden="true"><i id="start-bar"></i></div>
         <p id="start-detail">載入 4 位角色與原曲</p>
-        <button id="start-songs" class="start-songs">♫ 選擇歌曲 · ${songGroups.length} 首／${songs.length} 版本</button>
+        <button id="start-songs" class="start-songs">選擇歌曲</button>
         <p class="start-keys">Space 播放 · ← → 快轉 · S 選歌 · F 全螢幕</p>
-      </div>
-    </div>
-    <div id="song-menu" role="dialog" aria-label="選擇歌曲" hidden>
-      <div class="song-menu-inner">
-        <div class="song-menu-head">
-          <div>
-            <span class="start-kicker">LYRIC THEATRE</span>
-            <h3>選一首歌</h3>
-          </div>
-          <button id="song-menu-close" aria-label="關閉選歌" title="關閉 (Esc)">✕</button>
-        </div>
-        <div class="song-grid">
-          ${songGroups.map(group => `
-            <article class="song-card">
-              <small>PV ${String(group.number).padStart(2, '0')}</small>
-              <strong>${group.title}</strong>
-              <em>${group.tagline}</em>
-              <div class="song-languages">${group.variants.map(s => `<button class="language-option" data-song="${s.id}" aria-label="${s.title} · ${s.languageLabel}">${s.languageLabel}</button>`).join('')}</div>
-              <i>${group.variants[0].cast.map(c => c.name).join('、')}</i>
-            </article>`).join('')}
-        </div>
-        <p class="start-keys">S 開關選歌 · N / P 下一首／上一首 · Esc 關閉</p>
       </div>
     </div>
     <div id="seek-flash" aria-hidden="true"></div>`;
   $('#viewport').append(overlay);
 
+  const songMenu = document.createElement('dialog');
+  songMenu.id = 'song-menu';
+  songMenu.setAttribute('aria-labelledby', 'song-menu-title');
+  songMenu.innerHTML = `
+    <div class="song-menu-head">
+      <h2 id="song-menu-title">選擇歌曲</h2>
+      <button id="song-menu-close" aria-label="關閉選歌" title="關閉 (Esc)">${icon('close')}</button>
+    </div>
+    <div class="song-grid">
+      ${songGroups.map(group => `
+        <article class="song-card">
+          <div class="sleeve" style="--hue:${coverHue(group.number)}deg"></div>
+          <small>PV ${String(group.number).padStart(2, '0')}</small>
+          <strong>${group.title}</strong>
+          <div class="song-languages">${group.variants.map(s => `<button class="language-option" data-song="${s.id}" aria-label="${s.title} · ${s.languageLabel}">${s.languageLabel}</button>`).join('')}</div>
+        </article>`).join('')}
+    </div>`;
+  $('.workspace').append(songMenu);
+
   const transport = document.createElement('div');
   transport.className = 'show-transport';
   transport.hidden = true;
   transport.innerHTML = `
-    <div class="show-controls">
-      <button id="show-prev-song" aria-label="上一首" title="上一首 (P)">⏮</button>
-      <button id="show-prev" aria-label="上一句" title="上一句 (↑)">⏪</button>
-      <button id="show-play" class="primary" disabled title="播放／暫停 (Space)">準備角色中…</button>
-      <button id="show-next" aria-label="下一句" title="下一句 (↓)">⏩</button>
-      <button id="show-next-song" aria-label="下一首" title="下一首 (N)">⏭</button>
-      <button id="show-songs" title="選擇歌曲 (S)">♫ <span>選歌</span></button>
-      <a id="show-pv" class="show-pv" href="./" target="_blank" rel="noopener" title="在新分頁觀看本曲的二次元 PV">▶ <span>看 PV</span></a>
-      <span id="show-clock">00:00 / 00:00</span>
-      <span class="show-spacer"></span>
-      <span class="volume">
-        <button id="show-mute" aria-label="靜音" title="靜音 (M)">🔊</button>
-        <input id="show-volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="音量">
-      </span>
-      <label class="show-loop" title="單曲循環 (L)"><input id="show-loop" type="checkbox"> <span>單曲循環</span></label>
-      <button id="show-fullscreen" aria-label="全螢幕" title="全螢幕 (F)">⛶</button>
-    </div>
     <div class="show-timeline">
-      <input id="show-scrub" type="range" min="0" max="${show.duration}" step="0.01" value="0" aria-label="歌詞演出時間軸">
-      <div class="show-markers" id="show-markers"></div>
+      <span id="show-clock">00:00</span>
+      <div class="seek-track">
+        <input id="show-scrub" type="range" min="0" max="${show.duration}" step="0.01" value="0" aria-label="歌詞演出時間軸">
+        <div class="show-markers" id="show-markers"></div>
+      </div>
+      <span id="show-duration"></span>
+    </div>
+    <div class="show-controls">
+      <div class="volume">
+        <button id="show-mute" aria-label="靜音" title="靜音 (M)"></button>
+        <input id="show-volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="音量">
+      </div>
+      <div class="playback">
+        <button id="show-prev-song" aria-label="上一首" title="上一首 (P)">${icon('next')}</button>
+        <button id="show-prev" aria-label="上一句" title="上一句 (↑)">${icon('skip')}</button>
+        <button id="show-play" aria-label="播放演出" disabled title="播放／暫停 (Space)">${icon('play')}</button>
+        <button id="show-next" aria-label="下一句" title="下一句 (↓)">${icon('skip')}</button>
+        <button id="show-next-song" aria-label="下一首" title="下一首 (N)">${icon('next')}</button>
+      </div>
+      <div class="display-tools">
+        <label class="show-loop" title="單曲循環 (L)"><input id="show-loop" type="checkbox" aria-label="單曲循環">${icon('repeat')}</label>
+        <button id="show-captions" aria-pressed="true" aria-label="顯示字幕" title="顯示字幕">${icon('captions')}</button>
+        <button id="show-fullscreen" aria-label="全螢幕" title="全螢幕 (F)">${icon('full')}</button>
+      </div>
     </div>`;
   $('.workspace').append(transport);
 
@@ -342,14 +355,14 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     seekFlash: $('#seek-flash'),
     viewport: $('#viewport'),
     projectTitle: $('#project-title'),
-    songSelect: $('#song-select'),
+    versions: $('.versions'),
+    duration: $('#show-duration'),
     songTitle: $('#show-song-title'),
     pv: $('#show-pv'),
     songSubtitle: $('#show-song-subtitle'),
-    kicker: $('#show-kicker'),
     startTitle: $('#start-title'),
     chapters: $('#show-chapters'),
-    songMenu: $('#song-menu'),
+    songMenu,
     pairNames: $('#pair-names'),
   };
   const castSelects = Array.from(ui.querySelectorAll('[data-cast]'));
@@ -372,23 +385,23 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
 
   // Fill every song-specific part of the panel, overlay and timeline.
   function renderSong() {
-    const number = String(song.pvNumber).padStart(2, '0');
     const names = song.cast.map(({ name }) => name);
-    el.songSelect.value = show.chosen ? song.id : '';
-    el.songMenu.querySelectorAll('[data-song]').forEach(card => {
-      card.classList.toggle('selected', show.chosen && card.dataset.song === song.id);
+    const group = songGroups.find(g => g.id === song.baseId);
+    el.versions.innerHTML = group.variants.map(s =>
+      `<button data-song="${s.id}" aria-pressed="${s.id === song.id}">${s.languageLabel}</button>`).join('');
+    el.songMenu.querySelectorAll('[data-song]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.song === song.id));
     });
-    el.songMenu.classList.toggle('required', !show.chosen);
-    el.kicker.textContent = `LYRIC THEATRE / ${number} · ${song.languageLabel}`;
-    el.songTitle.textContent = song.title;
-    el.songSubtitle.textContent = song.subtitle;
+    ui.style.setProperty('--hue', `${coverHue(song.pvNumber)}deg`);
+    el.songTitle.textContent = song.baseTitle;
+    el.songSubtitle.textContent = song.subtitle.replace(` · ${song.languageLabel}版`, '');
     el.pv.href = `./?song=${song.id}`;
     el.startTitle.textContent = song.title;
     if (show.active && el.projectTitle) el.projectTitle.textContent = `${song.title} · 歌詞劇場`;
 
-    el.chapters.innerHTML = chapters.map((c, i) => `
-      <button data-chapter="${i}" role="listitem" title="跳到 ${c.title}">
-        <small>${String(i + 1).padStart(2, '0')}</small>${c.title}<span>↗</span>
+    el.chapters.innerHTML = ['前奏', ...chapters.map(c => c.title)].map((name, i) => `
+      <button data-chapter="${i - 1}" title="跳到 ${name}">
+        <small>${String(i).padStart(2, '0')}</small>${icon('wave')}<span>${name}</span><time></time>
       </button>`).join('');
     el.lyricList.innerHTML = lyrics
       .map((l, i) => `<button data-line="${i}"><small>${String(i + 1).padStart(2, '0')}</small>${l.text}</button>`)
@@ -521,7 +534,7 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
 
   function refreshStartCard() {
     const audioLoading = Boolean(show.audioURL) && !show.audioReady;
-    const visible = show.active && (!show.ready || show.failed || (!show.playing && (show.welcome || show.ended)));
+    const visible = show.active && (!show.ready || show.failed || (!show.playing && (show.autoBlocked || show.ended)));
     el.startCard.hidden = !visible;
     el.startCard.classList.toggle('loading', !show.ready && !show.failed);
     el.startCard.classList.toggle('failed', show.failed);
@@ -558,11 +571,7 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
   function refreshPlayButton() {
     el.play.disabled = !show.ready;
     el.play.classList.toggle('is-playing', show.playing);
-    if (!show.ready) {
-      setText(el.play, show.failed ? '角色載入失敗' : '準備角色中…');
-    } else {
-      setText(el.play, show.playing ? 'Ⅱ 暫停演出' : '▶ 播放演出');
-    }
+    el.play.innerHTML = icon(show.playing ? 'pause' : 'play');
     el.play.setAttribute('aria-label', show.playing ? '暫停演出' : '播放演出');
     document.body.classList.toggle('show-playing', show.active && show.playing);
     refreshStartCard();
@@ -614,12 +623,13 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
   async function play({ auto = false } = {}) {
     show.autoplay = false;
     if (show.failed) {
-      assignCast();
+      assignCast({ autoplay: true });
       return;
     }
     if (!show.ready || show.pending) return;
     if (show.audioURL && !show.audioReady) {
-      toast('音檔仍在載入，請稍候');
+      show.autoplay = true;
+      toast('音檔載入完成後將開始播放');
       return;
     }
     if (show.time >= show.duration - 0.05) seek(0);
@@ -651,7 +661,6 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     }
     show.playing = true;
     show.autoBlocked = false;
-    show.welcome = false;
     show.ended = false;
     keepAwake(true);
     refreshPlayButton();
@@ -731,7 +740,8 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
 
   function updateMuteButton() {
     const silent = audio.muted || audio.volume === 0;
-    el.mute.textContent = silent ? '🔇' : audio.volume < 0.5 ? '🔉' : '🔊';
+    el.mute.innerHTML = icon(silent ? 'mute' : 'volume');
+    el.mute.title = silent ? '取消靜音 (M)' : '靜音 (M)';
     el.mute.setAttribute('aria-label', silent ? '取消靜音' : '靜音');
     el.volume.style.setProperty('--progress', `${(audio.muted ? 0 : audio.volume) * 100}%`);
   }
@@ -743,6 +753,12 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
   // Chapter segments under the scrubber are sized by real chapter length.
   function layoutMarkers() {
     const introEnd = chapterStart(0);
+    el.duration.textContent = formatClock(show.duration);
+    chapterButtons.forEach(button => {
+      const i = Number(button.dataset.chapter);
+      button.hidden = i === -1 && introEnd <= 0.01;
+      button.querySelector('time').textContent = formatClock(chapterStart(i));
+    });
     markerButtons.forEach(button => {
       const chapter = Number(button.dataset.jump);
       const length = chapter < 0 ? introEnd : chapterEnd(chapter) - chapterStart(chapter);
@@ -830,10 +846,10 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     return resources.get(id);
   }
 
-  async function assignCast() {
+  async function assignCast({ autoplay = show.playing } = {}) {
     const ticket = ++show.castRequest;
     pause();
-    show.autoplay = true;
+    show.autoplay = autoplay;
     show.ready = false;
     show.failed = false;
     refreshPlayButton();
@@ -888,21 +904,9 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
       performers.push(performer);
     }
     setupMediaSession();
+    loadAudio(song.audio, song.title, true);
     layoutMarkers();
-    preloadCast();
-  }
-
-  // While the song menu is up nothing else is happening, so fetch the characters most
-  // songs use, one at a time. A pick reuses the in-flight download and stops the queue.
-  async function preloadCast() {
-    if (navigator.connection?.saveData) return;
-    const uses = new Map();
-    for (const s of songs) for (const id of new Set(s.defaultCast)) uses.set(id, (uses.get(id) ?? 0) + 1);
-    const order = [...uses.keys()].sort((a, b) => uses.get(b) - uses.get(a));
-    for (const id of order) {
-      if (show.chosen) return;
-      await requestAsset(id).catch(() => {});
-    }
+    assignCast({ autoplay: false });
   }
 
   // -------------------------------------------------------------------------
@@ -974,16 +978,23 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
   // -------------------------------------------------------------------------
   function selectSong(id) {
     const next = songById(id);
-    if (!next || (next === song && show.chosen)) return;
-    const first = !show.chosen;
-    show.chosen = true;
+    if (!next) return;
+    if (next === song) {
+      if (!show.ready && !show.failed) show.autoplay = true;
+      else if (!show.playing) play();
+      return;
+    }
     pause();
     show.ready = false;
     song = next;
     ({ chapters, lyrics, cues: originalCues } = song);
     savePrefs({ song: song.id });
     show.time = 0;
-    show.welcome = true;
+    show.duration = song.defaultDuration;
+    el.scrub.max = show.duration;
+    show.synced = true;
+    updateClock();
+    show.autoBlocked = false;
     show.ended = false;
     show.lastChapter = -2;
     show.lastCue = -2;
@@ -992,22 +1003,70 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     layoutMarkers();
     dancers.forEach(dancer => dancer.reset());
     loadAudio(song.audio, song.title, true);
-    assignCast();
-    if (!first) flash(`♫ ${song.title}`);
+    assignCast({ autoplay: true });
+  }
+
+  // A docked panel uses the grid. Narrow screens use the same controls in a modal drawer.
+  const narrow = matchMedia('(max-width: 800px), (max-height: 510px)');
+  let docked = true;
+  function setPanel(open) {
+    if (ui.open) ui.close();
+    if (open) {
+      if (narrow.matches) ui.showModal();
+      else ui.setAttribute('open', '');
+    }
+    panelToggle.setAttribute('aria-expanded', String(open));
+    panelToggle.title = open ? '收合側欄' : '開啟側欄';
+    panelToggle.setAttribute('aria-label', panelToggle.title);
+    if (open) followLyric();
+  }
+  panelToggle.addEventListener('click', () => {
+    if (!narrow.matches) docked = !ui.open;
+    setPanel(!ui.open);
+  });
+  narrow.addEventListener('change', () => {
+    if (show.active) setPanel(!narrow.matches && docked);
+  });
+  function closeDrawer() {
+    if (narrow.matches && ui.open) setPanel(false);
+  }
+  $('#close-sidebar').addEventListener('click', closeDrawer);
+  ui.addEventListener('cancel', event => {
+    event.preventDefault();
+    closeDrawer();
+  });
+  ui.addEventListener('click', event => {
+    if (event.target === ui && event.clientX > ui.getBoundingClientRect().right) closeDrawer();
+  });
+
+  const viewButtons = ui.querySelectorAll('[data-view-panel]');
+  viewButtons.forEach(button => button.addEventListener('click', () => {
+    for (const view of viewButtons) {
+      const panel = document.getElementById(view.dataset.viewPanel);
+      view.setAttribute('aria-pressed', String(button === view));
+      panel.hidden = button !== view;
+    }
+    followLyric();
+  }));
+  for (const [control, target] of [['#show-captions', el.subtitle], ['#show-names', $('#cast-labels')]]) {
+    const button = $(control);
+    button.addEventListener('click', () => {
+      target.hidden = !target.hidden;
+      button.setAttribute('aria-pressed', String(!target.hidden));
+    });
   }
 
   function openSongMenu() {
-    el.songMenu.hidden = false;
-    (el.songMenu.querySelector('[data-song].selected') || el.songMenu.querySelector('[data-song]')).focus();
+    if (el.songMenu.open) return;
+    el.songMenu.showModal();
+    el.songMenu.querySelector('[aria-pressed="true"]').focus();
   }
 
-  // Until the first pick the menu is the only way in, so it cannot be dismissed.
   function closeSongMenu() {
-    if (show.chosen) el.songMenu.hidden = true;
+    el.songMenu.close();
   }
 
   function stepSong(delta) {
-    if (!show.chosen) return;
     const index = (songs.indexOf(song) + delta + songs.length) % songs.length;
     selectSong(songs[index].id);
   }
@@ -1029,13 +1088,12 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     };
     onEnter();
     show.active = true;
-    show.welcome = show.time < 0.05;
     group.visible = true;
     actor.visible = false;
     stage.scale.set(2.6, 1, 1.5);
     ring.scale.set(2.6, 1.5, 1);
     document.body.classList.add('show-mode');
-    ui.hidden = false;
+    setPanel(!narrow.matches && docked);
     overlay.hidden = false;
     transport.hidden = false;
     controls.autoRotate = false;
@@ -1044,7 +1102,6 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     show.lastCue = -2;
     update(0);
     refreshPlayButton();
-    if (!show.chosen) openSongMenu();
     maybeAutoplay();
   }
 
@@ -1053,6 +1110,7 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     pause();
     if (isFullscreen()) toggleFullscreen(document.querySelector('.workspace'));
     show.active = false;
+    show.autoplay = false;
     group.visible = false;
     actor.visible = true;
     const prior = show.prior;
@@ -1065,7 +1123,8 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     controls.autoRotate = prior.autoRotate;
     if (el.projectTitle && prior.title) el.projectTitle.textContent = prior.title;
     document.body.classList.remove('show-mode', 'show-playing');
-    ui.hidden = true;
+    closeSongMenu();
+    setPanel(false);
     overlay.hidden = true;
     transport.hidden = true;
     onExit();
@@ -1100,33 +1159,43 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     setTheme(cue.chapterData.theme);
     show.lastChapter = cue.chapter;
     setText(el.chapterTitle, cue.chapterData.title);
-    chapterButtons.forEach(b => b.classList.toggle('selected', Number(b.dataset.chapter) === cue.chapter));
+    chapterButtons.forEach(b => {
+      const current = Number(b.dataset.chapter) === cue.chapter;
+      b.classList.toggle('selected', current);
+      if (current) b.setAttribute('aria-current', 'true');
+      else b.removeAttribute('aria-current');
+    });
     markerButtons.forEach(b => b.classList.toggle('selected', Number(b.dataset.jump) === cue.chapter));
+    const active = el.chapters.querySelector('.selected');
+    if (active && el.chapters.clientHeight) active.scrollIntoView({ block: 'nearest' });
     // Re-trigger the chapter title animation.
     el.chapterTitle.classList.remove('enter');
     void el.chapterTitle.offsetWidth;
     el.chapterTitle.classList.add('enter');
   }
 
-  function onCueChange(cue, action) {
+  function onCueChange(cue) {
     show.lastCue = cue.index;
-    setText(el.currentLyric, cue.text);
+    setText(el.currentLyric, cue.index < 0 ? song.baseTitle : cue.text);
     setText(el.nextLyric, lyrics[cue.index + 1]?.text || song.outro);
     el.currentLyric.classList.toggle('long', cue.text.length > 28);
-    const count = cue.index < 0 ? 'INTRO' : `${String(cue.index + 1).padStart(2, '0')} / ${lyrics.length}`;
-    setText(el.lineCount, `${count} · ${action === 'wedding' ? '雙倍幸福' : '歌詞演繹'}`);
+    setText(el.lineCount, cue.index < 0 ? '前奏' : `${String(cue.index + 1).padStart(2, '0')} / ${lyrics.length}`);
     el.currentLyric.classList.remove('enter');
     void el.currentLyric.offsetWidth;
     el.currentLyric.classList.add('enter');
 
     lineButtons.forEach(b => b.classList.toggle('selected', Number(b.dataset.line) === cue.index));
 
-    // Keep the current line in view, unless the user is browsing the list.
+    followLyric();
+  }
+
+  // Also realign when a hidden lyrics view becomes visible.
+  function followLyric() {
     const list = el.lyricList;
     if (Date.now() - show.lastUserScroll < LYRIC_SCROLL_PAUSE || !list.clientHeight) return;
-    const current = lineButtons[cue.index];
+    const current = lineButtons[show.lastCue];
     const top = current ? current.offsetTop - list.clientHeight / 2 + current.offsetHeight / 2 : 0;
-    list.scrollTo({ top: Math.max(0, top), behavior: show.playing ? 'smooth' : 'auto' });
+    list.scrollTo({ top: Math.max(0, top), behavior: show.playing && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
   }
 
   function updateDance(cue, action) {
@@ -1223,7 +1292,7 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     if (!el.cinematic.checked) return;
     const viewport = el.viewport;
     const plate = el.subtitle.getBoundingClientRect();
-    const share = viewport.clientHeight
+    const share = !el.subtitle.hidden && viewport.clientHeight
       ? (viewport.getBoundingClientRect().bottom - plate.top) / viewport.clientHeight
       : 0;
     const distance = showDistance({
@@ -1274,7 +1343,7 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
   }
 
   function updateClock() {
-    const clock = `${formatClock(show.time)} / ${formatClock(show.duration)}`;
+    const clock = formatClock(show.time);
     if (clock !== show.lastClock) {
       show.lastClock = clock;
       el.clock.textContent = clock;
@@ -1286,12 +1355,13 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
   function update(dt) {
     if (!show.active || !show.ready) return;
     advanceClock(dt);
+    if (!show.ready) return; // Auto-advance may have started loading a different cast.
 
     const cue = currentCue();
     const action = cue.chapterData.action;
 
     if (cue.chapter !== show.lastChapter) onChapterChange(cue);
-    if (cue.index !== show.lastCue) onCueChange(cue, action);
+    if (cue.index !== show.lastCue) onCueChange(cue);
 
     updateClock();
     el.currentLyric.style.setProperty('--lyric-progress', `${cue.progress * 100}%`);
@@ -1307,21 +1377,23 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
   // Keyboard (called by main.js while the show is on screen)
   // -------------------------------------------------------------------------
   function handleKey(event) {
-    if (!el.songMenu.hidden) {
-      // The menu is a modal: Enter/Space activate the focused card, Esc and S close it.
-      if (event.key === 'Escape' || event.key === 's' || event.key === 'S') {
+    if (el.songMenu.open) {
+      const move = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 4, ArrowUp: -4 }[event.key];
+      if (move) {
+        const choices = [...el.songMenu.querySelectorAll('[data-song]')];
+        const index = choices.indexOf(document.activeElement);
+        choices[(Math.max(index, 0) + move + choices.length) % choices.length].focus();
+        return true;
+      }
+      if (event.key.toLowerCase() === 's') {
         closeSongMenu();
         return true;
       }
-      if (event.key === ' ' || event.key === 'Enter') return false;
-      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-      if (step) {
-        const cards = Array.from(el.songMenu.querySelectorAll('.song-card'));
-        const at = cards.indexOf(document.activeElement);
-        cards[(at + step + cards.length) % cards.length].focus();
-        return true;
-      }
+      // Let the native dialog handle Esc, focus and activation.
+      return false;
     }
+    if (ui.open && narrow.matches && event.key === 'Escape') return false;
+    if (event.key === ' ' && event.target.closest?.('button, summary')?.matches(':focus-visible')) return false;
     switch (event.key) {
       case 's':
       case 'S':
@@ -1398,7 +1470,6 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
   // -------------------------------------------------------------------------
   entry.addEventListener('click', enter);
   headerExit.addEventListener('click', exit);
-  $('#exit-show').addEventListener('click', exit);
 
   el.play.addEventListener('click', togglePlay);
   el.startPlay.addEventListener('click', togglePlay);
@@ -1413,7 +1484,7 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
   el.fullscreen.addEventListener('click', () => toggleFullscreen(document.querySelector('.workspace')));
   const onFullscreenChange = () => {
     const on = isFullscreen();
-    el.fullscreen.textContent = on ? '🗗' : '⛶';
+    el.fullscreen.innerHTML = icon(on ? 'shrink' : 'full');
     el.fullscreen.setAttribute('aria-label', on ? '離開全螢幕' : '全螢幕');
   };
   document.addEventListener('fullscreenchange', onFullscreenChange);
@@ -1422,7 +1493,10 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
   // These lists are rebuilt per song, so listen on their containers.
   el.chapters.addEventListener('click', event => {
     const button = event.target.closest('[data-chapter]');
-    if (button) seek(chapterStart(Number(button.dataset.chapter)));
+    if (button) {
+      seek(chapterStart(Number(button.dataset.chapter)));
+      closeDrawer();
+    }
   });
   el.markers.addEventListener('click', event => {
     const button = event.target.closest('[data-jump]');
@@ -1433,12 +1507,13 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     if (!button) return;
     show.lastUserScroll = 0; // a click is a deliberate jump: let the list follow again
     seek(lineStart(Number(button.dataset.line)));
+    closeDrawer();
   });
   for (const type of ['wheel', 'touchmove']) {
     el.lyricList.addEventListener(type, () => { show.lastUserScroll = Date.now(); }, { passive: true });
   }
 
-  castSelects.forEach(select => select.addEventListener('change', assignCast));
+  castSelects.forEach(select => select.addEventListener('change', () => assignCast()));
   $('#reset-cast').addEventListener('click', () => {
     castSelects.forEach((select, i) => { select.value = song.defaultCast[i]; });
     assignCast();
@@ -1481,20 +1556,27 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
   });
   el.removeAudio.addEventListener('click', removeAudio);
   $('#restore-song').addEventListener('click', () => loadAudio(song.audio, song.title, true));
-  el.songSelect.addEventListener('change', () => {
-    selectSong(el.songSelect.value);
-    closeSongMenu();
+  el.versions.addEventListener('click', event => {
+    const button = event.target.closest('[data-song]');
+    if (!button || button.dataset.song === song.id) return;
+    selectSong(button.dataset.song);
+    if (!narrow.matches) el.versions.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+    closeDrawer();
   });
   $('#show-songs').addEventListener('click', openSongMenu);
+  $('#full-songs').addEventListener('click', openSongMenu);
   $('#start-songs').addEventListener('click', openSongMenu);
   $('#song-menu-close').addEventListener('click', closeSongMenu);
   el.songMenu.addEventListener('click', event => {
     const card = event.target.closest('[data-song]');
     if (card) {
+      closeSongMenu();
       selectSong(card.dataset.song);
-      closeSongMenu();
+      closeDrawer();
     } else if (event.target === el.songMenu) {
-      closeSongMenu();
+      const box = el.songMenu.getBoundingClientRect();
+      if (event.clientX < box.left || event.clientX > box.right ||
+          event.clientY < box.top || event.clientY > box.bottom) closeSongMenu();
     }
   });
 
