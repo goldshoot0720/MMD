@@ -5,7 +5,7 @@ import { timedCue } from './lrc.js';
 import { models, modelById, loadAsset, instantiateAsset } from './models.js';
 import { cueAt, chapterTime, actorPose } from './song-data.js';
 import { songs, songGroups, songById } from './songs.js';
-import { showDistance, subtitleTilt, fogRange, orbitCeiling, targetHeight } from './framing.js';
+import { overlayFraming, placeCastLabels, showDistance, subtitleTilt, fogRange, orbitCeiling, targetHeight } from './framing.js';
 import {
   $, formatClock, loadPrefs, savePrefs,
   fullscreenSupported, isFullscreen, toggleFullscreen, keepAwake,
@@ -247,7 +247,7 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     <div id="story-prop"></div>
     <div class="subtitle">
       <small id="line-count"></small>
-      <div id="current-lyric"></div>
+      <div id="current-lyric"><span></span></div>
       <p id="next-lyric"></p>
     </div>
     <div id="start-card" role="dialog" aria-label="開始演出">
@@ -330,6 +330,9 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     fullscreen: $('#show-fullscreen'),
     markers: $('#show-markers'),
     chapterTitle: $('#chapter-title'),
+    chapterBadge: overlay.querySelector('.chapter-badge'),
+    viewportBar: $('.viewport-bar'),
+    castLabels: $('#cast-labels'),
     storyProp: $('#story-prop'),
     subtitle: overlay.querySelector('.subtitle'),
     currentLyric: $('#current-lyric'),
@@ -423,12 +426,11 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
       select.value = ids[i] ?? '';
     });
 
-    const labelRoot = $('#cast-labels');
-    labelRoot.replaceChildren();
+    el.castLabels.replaceChildren();
     labels = names.map(name => {
       const label = document.createElement('span');
       label.textContent = name;
-      labelRoot.append(label);
+      el.castLabels.append(label);
       return label;
     });
     el.danceBpm.value = savedBpm(song);
@@ -1048,7 +1050,7 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     }
     followLyric();
   }));
-  for (const [control, target] of [['#show-captions', el.subtitle], ['#show-names', $('#cast-labels')]]) {
+  for (const [control, target] of [['#show-captions', el.subtitle], ['#show-names', el.castLabels]]) {
     const button = $(control);
     button.addEventListener('click', () => {
       target.hidden = !target.hidden;
@@ -1118,6 +1120,7 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     ring.scale.copy(prior.ring);
     Object.assign(scene.fog, prior.fog);
     controls.maxDistance = prior.maxDistance;
+    clearFraming();
     camera.position.copy(prior.camera);
     controls.target.copy(prior.target);
     controls.autoRotate = prior.autoRotate;
@@ -1176,7 +1179,7 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
 
   function onCueChange(cue) {
     show.lastCue = cue.index;
-    setText(el.currentLyric, cue.index < 0 ? song.baseTitle : cue.text);
+    setText(el.currentLyric.firstElementChild, cue.index < 0 ? song.baseTitle : cue.text);
     setText(el.nextLyric, lyrics[cue.index + 1]?.text || song.outro);
     el.currentLyric.classList.toggle('long', cue.text.length > 28);
     setText(el.lineCount, cue.index < 0 ? '前奏' : `${String(cue.index + 1).padStart(2, '0')} / ${lyrics.length}`);
@@ -1288,20 +1291,37 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     }
   }
 
+  function clearFraming() {
+    if (!camera.view?.enabled) return;
+    camera.zoom = 1;
+    camera.clearViewOffset();
+  }
+
   function updateCamera(action) {
-    if (!el.cinematic.checked) return;
+    if (!el.cinematic.checked) return clearFraming();
     const viewport = el.viewport;
-    const plate = el.subtitle.getBoundingClientRect();
-    const share = !el.subtitle.hidden && viewport.clientHeight
-      ? (viewport.getBoundingClientRect().bottom - plate.top) / viewport.clientHeight
-      : 0;
-    const distance = showDistance({
+    const { clientWidth: width, clientHeight: height } = viewport;
+    if (!width || !height) return;
+    const share = el.subtitle.offsetHeight / height;
+    const shot = {
       action,
+      castCount: song.cast.length,
       fov: camera.fov,
       aspect: camera.aspect,
-      stageHeight: viewport.clientHeight,
+      stageHeight: height,
       subtitleShare: share,
-    });
+    };
+    const distance = showDistance(shot);
+    const bottom = node => node.offsetTop + node.offsetHeight;
+    const title = Math.max(bottom(el.chapterBadge), bottom(el.viewportBar), show.lastProp ? bottom(el.storyProp) : 0);
+    const topInset = title + 6 + (el.castLabels.hidden ? 0 : labels[0].offsetHeight + 12);
+    const { zoom, shift } = overlayFraming({ ...shot, distance, topInset });
+    if (zoom === 1 && shift === 0) clearFraming();
+    else if (!camera.view?.enabled || camera.zoom !== zoom || camera.view.offsetY !== -shift ||
+             camera.view.width !== width || camera.view.height !== height) {
+      camera.zoom = zoom;
+      camera.setViewOffset(width, height, 0, -shift, width, height);
+    }
     Object.assign(scene.fog, fogRange(distance));
     controls.maxDistance = orbitCeiling(distance);
     camera.position.set(Math.sin(show.time * 0.12) * 0.55, 3.05, distance);
@@ -1309,37 +1329,28 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     controls.update();
   }
 
+  const crown = new THREE.Vector3();
   function updateLabels() {
-    const viewport = el.viewport;
-    const width = viewport.clientWidth;
-    const height = viewport.clientHeight;
-    const widths = labels.map(l => l.offsetWidth);
-    const heights = labels.map(l => l.offsetHeight);
-    const point = new THREE.Vector3();
-
-    const marks = performers.map((p, i) => {
-      point.set(p.position.x, p.position.y + 2.8 * p.scale.y + 0.27, p.position.z).project(camera);
-      return { i, x: (point.x * 0.5 + 0.5) * width, y: (-point.y * 0.5 + 0.5) * height, off: point.z > 1 };
+    if (el.castLabels.hidden) return;
+    const { clientWidth: width, clientHeight: height } = el.viewport;
+    camera.updateMatrixWorld();
+    const marks = performers.map((actor, i) => {
+      crown.copy(actor.position);
+      crown.y += 2.8 * actor.scale.y;
+      crown.project(camera);
+      const x = (crown.x * .5 + .5) * width;
+      const y = (.5 - crown.y * .5) * height;
+      return {
+        x, y: y - 12, width: labels[i].offsetWidth, height: labels[i].offsetHeight,
+        off: Math.abs(crown.z) > 1 || x < 0 || x > width || y < 0 || y > height,
+      };
     });
-
-    // Paired chapters stand two performers about a label's width apart, and a narrow
-    // frame (phone, browser zoom) closes that gap further while the text stays put.
-    // Walk right to left and stack each name above the neighbour it would cover.
-    const lane = marks.slice().sort((a, b) => a.x - b.x);
-    for (let n = lane.length - 2; n >= 0; n--) {
-      const current = lane[n];
-      const next = lane[n + 1];
-      if (current.off || next.off) continue;
-      const overlapX = next.x - current.x < (widths[current.i] + widths[next.i]) / 2 + 8;
-      const overlapY = Math.abs(next.y - current.y) < Math.max(heights[current.i], heights[next.i]);
-      if (overlapX && overlapY) current.y = next.y - heights[current.i] - 3;
-    }
-
-    for (const mark of marks) {
-      const label = labels[mark.i];
-      label.style.transform = `translate(${mark.x}px, ${mark.y}px) translate(-50%, -100%)`;
-      label.hidden = mark.off;
-    }
+    placeCastLabels(marks, width, el.cinematic.checked);
+    marks.forEach(({ x, y, off }, i) => {
+      // Preserve measurements when an orbit takes a performer off screen.
+      labels[i].style.visibility = off ? 'hidden' : '';
+      labels[i].style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -100%)`;
+    });
   }
 
   function updateClock() {

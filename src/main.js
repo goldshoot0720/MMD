@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createDancer } from './dance.js';
 import { createPerformance } from './performance.js';
+import { createTheatreStage } from './theatre-stage.js';
 import { models, modelById, loadAsset, instantiateAsset } from './models.js';
 import { editorMaxDistance } from './framing.js';
 import { $, $$, toast, keyBelongsToControl, formatPrecise, downloadURL, downloadBlob } from './ui.js';
@@ -940,7 +941,10 @@ window.addEventListener('keydown', event => {
 // ===========================================================================
 // Start
 // ===========================================================================
+const theatre = createTheatreStage(scene, floor, stage);
 let themeBeforeShow = state.theme;
+let editorGrid = grid.visible;
+let theatreGrid = false;
 
 const show = createPerformance({
   scene,
@@ -949,13 +953,24 @@ const show = createPerformance({
   actor,
   stage,
   ring,
-  setTheme,
+  setTheme(theme) {
+    setTheme(theme);
+    theatre.setTheme(theme);
+  },
   toast,
   onEnter: () => {
     themeBeforeShow = state.theme;
+    editorGrid = grid.visible;
+    setGrid(theatreGrid);
+    theatre.setActive(true);
     setPlaying(false);
   },
-  onExit: () => setTheme(themeBeforeShow),
+  onExit: () => {
+    theatreGrid = grid.visible;
+    setGrid(editorGrid);
+    theatre.setActive(false);
+    setTheme(themeBeforeShow);
+  },
 });
 
 renderKeys();

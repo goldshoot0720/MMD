@@ -48,7 +48,7 @@ export function subtitleTilt({ distance, fov, subtitleShare }) {
 export function projectY({ y, z, distance, fov, subtitleShare = 0 }) {
  const tan = Math.tan(fov * Math.PI / 360);
  const target = targetHeight - tiltFactor(subtitleShare) * distance * tan;
- const a = target - cameraHeight, length = Math.hypot(a, distance);
+ const a = target - cameraHeight;
  const vy = y - cameraHeight, vz = z - distance;
  return ((vy * distance + vz * a) / (vy * a - vz * distance)) / tan;
 }
@@ -71,11 +71,40 @@ function fitTall(fov, subtitleShare) {
  return hi;
 }
 
-export function showDistance({ action, fov, aspect, stageHeight, subtitleShare = 0 }) {
+export function showDistance({ action, fov, aspect, stageHeight, subtitleShare = 0, castCount = 4 }) {
  const base = action === 'proposal' || action === 'jackpot' ? 10.5 : 12.5;
  const framed = base * Math.min(1, (stageHeight || referenceStage) / referenceStage);
- const fitWide = frontRow + clearance / (Math.tan(fov * Math.PI / 360) * aspect);
+ // The opening formation and the five-person lineup stay on or behind
+ // centre stage. Frame their actual wings, especially on a portrait phone.
+ const flat = castCount === 5 || action === 'intro';
+ const wings = castCount === 5 ? 2.78 : 2.4;
+ const halfWidth = flat ? wings + performerReach(.78) + .12 : clearance;
+ const fitWide = (flat ? 0 : frontRow) + halfWidth / (Math.tan(fov * Math.PI / 360) * aspect);
  return Math.min(30, Math.max(framed, fitWide, fitTall(fov, subtitleShare)));
+}
+
+// Keep the shot steady through jumps. Fit the full motion envelope between
+// the top overlays and the subtitle without zooming past the horizontal
+// framing. Values are in CSS pixels except for zoom.
+export function overlayFraming({ distance, fov, subtitleShare, stageHeight, topInset, action, castCount }) {
+ const shot = { distance, fov, subtitleShare };
+ const half = stageHeight / 2;
+ const flat = castCount === 5 || ['intro', 'rally', 'dance'].includes(action);
+ const jump = action === 'jackpot' ? .45 : action === 'intro' || action === 'tease' ? 0 : .25;
+ // The camera pans around the centre. At x = ±3 the near wing can come
+ // closer by up to 3 sin(pan), bounded by 3 tan(pan).
+ const depthMargin = 3 * cameraSway / distance;
+ const top = projectY({ ...shot, y: 2.8 * .78 + jump, z: -.35 - depthMargin }) * half;
+ const bottom = projectY({ ...shot, y: castFloor, z: (flat ? 0 : frontRow) + depthMargin }) * half;
+ // In landscape the caption can have only a few pixels of top padding,
+ // so a percentage of the gradient isn't a safe boundary for the shoes.
+ const bottomInset = Math.max(.06, subtitleShare) * stageHeight;
+ const available = Math.max(1, stageHeight - topInset - bottomInset);
+ const zoom = Math.min(1, available / (top - bottom));
+ const minShift = topInset - half + top * zoom;
+ const maxShift = half - bottomInset + bottom * zoom;
+ const shift = Math.min(maxShift, Math.max(0, minShift));
+ return { zoom, shift };
 }
 
 // OrbitControls re-clamps the camera to this radius on every update, so the show has
@@ -91,4 +120,54 @@ export function orbitCeiling(distance) {
 // same distance-relative band it has on a desktop instead of letting it drain the cast.
 export function fogRange(distance) {
  return { near: distance * .96, far: distance * 2.4 };
+}
+
+// Bottom-centre coordinates in CSS pixels. Resolve neighbouring collisions
+// as a group so a couple or a packed five-person lineup stays centred.
+export function placeCastLabels(marks, width, cinematic = false) {
+ const gap = 6;
+ const lane = marks.filter(m => !m.off).sort((a, b) => a.x - b.x);
+ // Pack once from each side, then average to share any displacement.
+ const fromLeft = [], fromRight = [];
+ let left = gap, right = width - gap;
+ for (let i = 0; i < lane.length; i++) {
+  const j = lane.length - 1 - i;
+  const a = lane[i], b = lane[j];
+  fromLeft[i] = Math.max(a.x, left + a.width / 2);
+  left = fromLeft[i] + a.width / 2 + gap;
+  fromRight[j] = Math.min(b.x, right - b.width / 2);
+  right = fromRight[j] - b.width / 2 - gap;
+ }
+ // The cinematic frame reserves one row for names. Bound each centre by
+ // the space needed for the rest of the row on both sides of it.
+ const spare = width - gap - lane.reduce((sum, m) => sum + m.width + gap, 0);
+ const oneRow = cinematic && spare >= 0;
+ let start = gap;
+ lane.forEach((mark, i) => {
+  const centre = (fromLeft[i] + fromRight[i]) / 2;
+  const half = mark.width / 2;
+  if (oneRow) {
+   const min = start + half;
+   mark.x = Math.max(min, Math.min(min + spare, centre));
+   start += mark.width + gap;
+  } else {
+   // Keep the label near its actor even in an edge-on view.
+   const shift = Math.max(-half, Math.min(half, centre - mark.x));
+   mark.x = Math.max(gap + half, Math.min(width - gap - half, mark.x + shift));
+  }
+  mark.y = Math.max(gap + mark.height, mark.y);
+ });
+ if (oneRow) return;
+ // A very tight orbit may still need several rows. Check all earlier
+ // neighbours, including wider labels more than one slot away.
+ for (let i = 1; i < lane.length; i++) {
+  const mark = lane[i];
+  const neighbours = lane.slice(0, i).filter(m => !m.off && mark.x - m.x < (mark.width + m.width) / 2 + gap - .01);
+  for (const other of neighbours.sort((a, b) => b.y - a.y)) {
+   if (mark.y + gap > other.y - other.height && other.y + gap > mark.y - mark.height) {
+    mark.y = other.y - other.height - gap;
+   }
+  }
+  if (mark.y < mark.height + gap) mark.off = true;
+ }
 }

@@ -182,25 +182,6 @@ body:not(.show-mode) .theatre-only { display: none; }
 #cast-labels > span { left: 0; top: 0; will-change: transform; transform: translate(-50%, -100%); }
 #chapter-title.enter { animation: hs-fade-right .6s ease-out both; }
 #story-prop.enter { animation: hs-pop .7s cubic-bezier(.2, 1.4, .4, 1) both; }
-#current-lyric {
-  text-wrap: balance; overflow-wrap: anywhere;
-  text-shadow: none; filter: drop-shadow(0 2px 6px #000c);
-}
-/* An inline gradient is sliced at each wrap point. The highlight can finish
-   one line before advancing to the next, with no per-frame text measurement. */
-@media (forced-colors: none) {
-  #current-lyric > span {
-    box-decoration-break: slice;
-    background: linear-gradient(90deg, var(--accent) var(--lyric-progress, 0%), #fff var(--lyric-progress, 0%));
-    -webkit-background-clip: text; background-clip: text;
-    color: transparent; -webkit-text-fill-color: transparent;
-  }
-}
-#story-prop:not(:empty) {
-  width: fit-content; max-width: calc(100% - 2rem); margin-inline: auto;
-  padding: .26em .8em; border-radius: .65em;
-  background: #16112ac9; line-height: 1.45; text-wrap: balance;
-}
 #current-lyric.enter { animation: hs-rise .45s ease-out both; }
 
 /* Big start card over the stage */
