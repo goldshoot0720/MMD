@@ -10,6 +10,8 @@ import {
   $, formatClock, loadPrefs, savePrefs,
   fullscreenSupported, isFullscreen, toggleFullscreen, keepAwake,
 } from './ui.js';
+import { createCastLighting, createFloorLights } from './cast-lighting.js';
+import { createTheatreProps } from './theatre-props.js';
 import { icon } from './studio-icons.js';
 
 const coverHue = number => (number - 1) * 47;
@@ -19,8 +21,8 @@ const coverHue = number => (number - 1) * 47;
 // ===========================================================================
 const SEEK_STEP = 5;              // seconds for ← / →
 const RESTART_LINE_AFTER = 1.5;   // "previous line" restarts the current one after this long
-const CONFETTI_COUNT = 150;
-const HEART_COUNT = 8;
+// Each performer greets the audience, then blends into the common first step.
+const GREETINGS = [['royal'], ['heart'], ['mic'], ['royal'], ['cheer']];
 const MAX_PERFORMER_COUNT = Math.max(...songs.map(s => s.cast.length));
 const LYRIC_SCROLL_PAUSE = 4000;  // ms to leave the lyric list alone after the user scrolls it
 
@@ -40,7 +42,7 @@ const STORY_PROPS = {
 // ===========================================================================
 // createPerformance
 // ===========================================================================
-export function createPerformance({ scene, camera, controls, actor, stage, ring, setTheme, onEnter, onExit, toast }) {
+export function createPerformance({ scene, camera, controls, actor, stage, ring, theatre, setTheme, onEnter, onExit, toast }) {
   const prefs = loadPrefs();
 
   // The current song. Everything song-specific is read through these bindings,
@@ -443,44 +445,10 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
   const group = new THREE.Group();
   group.visible = false;
   scene.add(group);
+  const lighting = createCastLighting();
+  const followSpots = createFloorLights(group, MAX_PERFORMER_COUNT);
 
-  const confettiPositions = new Float32Array(CONFETTI_COUNT * 3);
-  for (let i = 0; i < CONFETTI_COUNT; i++) {
-    confettiPositions[i * 3] = Math.sin(i * 23.17) * 5;
-    confettiPositions[i * 3 + 2] = Math.cos(i * 11.3) * 3;
-  }
-  const confettiGeometry = new THREE.BufferGeometry();
-  confettiGeometry.setAttribute('position', new THREE.BufferAttribute(confettiPositions, 3));
-  const confetti = new THREE.Points(confettiGeometry, new THREE.PointsMaterial({ color: 0xffd278, size: 0.045 }));
-  group.add(confetti);
-
-  const arch = new THREE.Group();
-  const archMaterial = new THREE.MeshStandardMaterial({ color: 0xf5b7d9, metalness: 0.5, roughness: 0.3 });
-  for (const x of [-1.6, 1.6]) {
-    const curve = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.045, 12, 80, Math.PI), archMaterial);
-    curve.position.set(x, 1.5, -0.8);
-    arch.add(curve);
-  }
-  for (const x of [-2.9, -0.3, 0.3, 2.9]) {
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.5, 12), archMaterial);
-    pillar.position.set(x, 0.75, -0.8);
-    arch.add(pillar);
-  }
-  group.add(arch);
-
-  const hearts = new THREE.Group();
-  const heartShape = new THREE.Shape();
-  heartShape.moveTo(0, 0);
-  heartShape.bezierCurveTo(-0.7, 0.45, -0.5, 0.95, 0, 0.6);
-  heartShape.bezierCurveTo(0.5, 0.95, 0.7, 0.45, 0, 0);
-  const heartGeometry = new THREE.ShapeGeometry(heartShape);
-  const heartMaterial = new THREE.MeshBasicMaterial({ color: 0xff86b6, side: THREE.DoubleSide });
-  for (let i = 0; i < HEART_COUNT; i++) {
-    const heart = new THREE.Mesh(heartGeometry, heartMaterial);
-    heart.scale.setScalar(0.35);
-    hearts.add(heart);
-  }
-  group.add(hearts);
+  const drawProps = createTheatreProps(group);
 
   // -------------------------------------------------------------------------
   // Small helpers
@@ -879,6 +847,7 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
       performers.forEach((performer, i) => {
         performer.clear();
         const model = instantiateAsset(assets[i]);
+        lighting.dress(model);
         performer.add(model);
         dancers.push(createDancer(model, { style: ids[i] === 12 ? song.cast[i].danceStyle : undefined }));
         const mixer = assets[i].animations.length ? new THREE.AnimationMixer(model) : null;
@@ -1160,6 +1129,7 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
 
   function onChapterChange(cue) {
     setTheme(cue.chapterData.theme);
+    lighting.setTint(ring.material.color);
     show.lastChapter = cue.chapter;
     setText(el.chapterTitle, cue.chapterData.title);
     chapterButtons.forEach(b => {
@@ -1201,9 +1171,8 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     list.scrollTo({ top: Math.max(0, top), behavior: show.playing && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
   }
 
-  function updateDance(cue, action) {
+  function updateDance(cue, action, bpm) {
     const danceEnabled = el.danceEnabled.checked;
-    const bpm = THREE.MathUtils.clamp(Number(el.danceBpm.value) || 120, 60, 200);
     const intensity = Number(el.danceIntensity.value);
 
     mixers.forEach((mixer, i) => {
@@ -1218,13 +1187,13 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
       danceName = dancer.apply(show.time, {
         action: inIntro ? 'intro' : action,
         moves: inIntro ? undefined : cue.chapterData.moves,
-        previousMoves: cue.chapter > 0 ? chapters[cue.chapter - 1].moves : undefined,
+        previousMoves: inIntro ? GREETINGS[i] : chapters[cue.chapter - 1]?.moves,
         bpm,
         intensity,
         index: i,
         offset: show.synced ? originalCues[0].time : 0,
         previousAction: cue.chapter > 0 ? chapters[cue.chapter - 1].action : 'intro',
-        transition: Math.min(1, Math.max(0, show.time - start)),
+        transition: THREE.MathUtils.clamp((show.time - start) / (inIntro ? 1.6 : 1), 0, 1),
       });
     });
 
@@ -1241,7 +1210,8 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     performers.forEach((performer, i) => {
       const pose = actorPose(i, show.time, cue, song.cast.length);
       performer.position.set(pose.x, pose.y, pose.z);
-      performer.rotation.set(0, pose.ry, pose.rz);
+      const turn = action === 'intro' ? -.09 * pose.x * (1 - THREE.MathUtils.smoothstep(show.time, 0, 1.6)) : 0;
+      performer.rotation.set(0, pose.ry + turn, pose.rz);
       performer.scale.setScalar(pose.scale);
     });
 
@@ -1264,21 +1234,7 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
   }
 
   function updateProps(cue, action) {
-    arch.visible = action === 'wedding';
-    hearts.visible = action === 'wedding' || action === 'proposal' || action === 'dance';
-    if (hearts.visible) {
-      hearts.children.forEach((heart, i) => {
-        heart.position.set(Math.sin(i * 7) * 3, 1 + ((show.time * 0.28 + i * 0.7) % 2.8), -0.6);
-        heart.rotation.y = Math.sin(show.time + i) * 0.3;
-      });
-    }
-    confetti.visible = action === 'jackpot' || action === 'dance' || action === 'wedding' || action === 'rally';
-    if (confetti.visible) {
-      for (let i = 0; i < CONFETTI_COUNT; i++) {
-        confettiPositions[i * 3 + 1] = 4.6 - ((show.time * (0.5 + (i % 5) * 0.08) + i * 0.33) % 4.5);
-      }
-      confettiGeometry.attributes.position.needsUpdate = true;
-    }
+    drawProps(show.time, action);
 
     let prop = cue.chapterData.prop ?? (song.couples ? STORY_PROPS[action] : '') ?? '';
     if (action === 'proposal' && cue.line >= 2 && cue.line <= 4) prop = '🎟 牙妹的幸運號碼';
@@ -1377,8 +1333,11 @@ export function createPerformance({ scene, camera, controls, actor, stage, ring,
     updateClock();
     el.currentLyric.style.setProperty('--lyric-progress', `${cue.progress * 100}%`);
 
-    const danceEnabled = updateDance(cue, action);
+    const bpm = THREE.MathUtils.clamp(Number(el.danceBpm.value) || song.bpm, 60, 200);
+    const danceEnabled = updateDance(cue, action, bpm);
     updatePerformers(cue, action, danceEnabled);
+    followSpots(performers, ring.material.color);
+    theatre.update(show.time, bpm);
     updateProps(cue, action);
     updateCamera(action);
     updateLabels();

@@ -941,7 +941,7 @@ window.addEventListener('keydown', event => {
 // ===========================================================================
 // Start
 // ===========================================================================
-const theatre = createTheatreStage(scene, floor, stage);
+const theatre = createTheatreStage(scene, floor, stage, keyLight, rimLight);
 let themeBeforeShow = state.theme;
 let editorGrid = grid.visible;
 let theatreGrid = false;
@@ -953,6 +953,7 @@ const show = createPerformance({
   actor,
   stage,
   ring,
+  theatre,
   setTheme(theme) {
     setTheme(theme);
     theatre.setTheme(theme);
@@ -970,11 +971,12 @@ const show = createPerformance({
     setGrid(editorGrid);
     theatre.setActive(false);
     setTheme(themeBeforeShow);
+    // Keep the editor-only GLB out of the initial theatre download queue.
+    if (!state.request) loadBundledModel(1);
   },
 });
 
 renderKeys();
 updateTime();
-loadModel('/models/1/base_basic_pbr.glb', 1);
 show.enter();
 renderer.setAnimationLoop(frame);

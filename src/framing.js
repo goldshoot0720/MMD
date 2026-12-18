@@ -73,7 +73,10 @@ function fitTall(fov, subtitleShare) {
 
 export function showDistance({ action, fov, aspect, stageHeight, subtitleShare = 0, castCount = 4 }) {
  const base = action === 'proposal' || action === 'jackpot' ? 10.5 : 12.5;
- const framed = base * Math.min(1, (stageHeight || referenceStage) / referenceStage);
+ // On a tall display let the opening lineup fill the frame. A short window
+ // already brings the camera in, so don't multiply the two adjustments.
+ const framed = Math.min(action === 'intro' ? 10.35 : base,
+   base * (stageHeight || referenceStage) / referenceStage);
  // The opening formation and the five-person lineup stay on or behind
  // centre stage. Frame their actual wings, especially on a portrait phone.
  const flat = castCount === 5 || action === 'intro';
