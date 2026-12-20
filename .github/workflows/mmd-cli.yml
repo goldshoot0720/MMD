@@ -1,0 +1,24 @@
+name: MMD CLI
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  cli:
+    strategy:
+      matrix:
+        include:
+          - { os: macos-latest, shell: 'zsh -e {0}' }
+          - { os: windows-latest, shell: cmd }
+          - { os: windows-latest, shell: powershell }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/mmd-cli.test.js
+        shell: ${{ matrix.shell }}
+      - run: node mmd.js create "stage demo.json" --model 10 --motion dance --key "0,-90,0,1" --key "12,90,0,1"
+        shell: ${{ matrix.shell }}
+      - run: node mmd.js check "stage demo.json"
+        shell: ${{ matrix.shell }}
