@@ -17,6 +17,36 @@
 
 `studio` 會在本機提供內嵌的編輯器、模型和音訊。若瀏覽器未自動開啟，請使用終端機顯示的網址。按 Ctrl+C 結束。macOS 若解壓後缺少執行權限，可執行 `chmod +x ./mmd`。
 
+### npm 安裝方式（選用）
+
+已有 Node.js 22.12 以上版本和 npm 的使用者可直接安裝 `mmd`。不需要 Node.js 的使用者請選上方獨立版。
+
+**macOS 終端機**
+
+```sh
+npm install -g --prefix "$HOME/.local" --allow-remote=root --ignore-scripts https://raw.githubusercontent.com/goldshoot0720/MMD/main/cli/mmd-cli-1.3.0.tgz
+export PATH="$HOME/.local/bin:$PATH"
+mmd
+```
+
+**Windows CMD**
+
+```bat
+npm install -g --prefix "%USERPROFILE%\.local" --allow-remote=root --ignore-scripts https://raw.githubusercontent.com/goldshoot0720/MMD/main/cli/mmd-cli-1.3.0.tgz
+set "PATH=%USERPROFILE%\.local;%PATH%"
+mmd
+```
+
+**Windows PowerShell**
+
+```powershell
+npm.cmd install -g --prefix "$HOME\.local" --allow-remote=root --ignore-scripts https://raw.githubusercontent.com/goldshoot0720/MMD/main/cli/mmd-cli-1.3.0.tgz
+$env:Path = "$HOME\.local;$env:Path"
+mmd.cmd
+```
+
+上述 PATH 設定只影響目前的終端機。使用 `mmd models` 列出角色，`mmd create demo.json` 建立專案。首次執行 `mmd studio` 會從 GitHub Releases 下載獨立版並核對 SHA-256，之後直接使用個人目錄下的 `.cache/hyperstage-mmd` 快取。Windows 解壓需系統內建的 tar.exe。PowerShell 若限制執行指令碼，請使用 `mmd.cmd`。
+
 ### 從原始碼執行
 
 安裝 Node.js 22.12 以上版本，在專案根目錄執行。以下指令適用於 macOS 終端機、Windows CMD 和 PowerShell。檔名及關鍵影格請保留雙引號。建立、檢查專案及列出資源只需 Node.js。

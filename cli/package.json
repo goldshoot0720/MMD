@@ -1,0 +1,9 @@
+{
+  "name": "mmd-cli",
+  "version": "1.3.0",
+  "private": true,
+  "type": "module",
+  "bin": { "mmd": "launcher.js" },
+  "engines": { "node": ">=22.12" },
+  "files": ["launcher.js", "mmd.js", "src/catalog.js", "src/project.js", "SHA256SUMS.txt"]
+}
