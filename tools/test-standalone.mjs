@@ -34,6 +34,10 @@ try {
   }
   console.log('Standalone CLI and embedded studio passed');
 } finally {
-  child?.kill();
-  rmSync(cwd, { recursive: true, force: true });
+  if (child && child.exitCode === null && child.signalCode === null) {
+    const exited = new Promise(resolve => child.once('close', resolve));
+    child.kill();
+    await exited;
+  }
+  rmSync(cwd, { recursive: true, force: true, maxRetries: 4 });
 }

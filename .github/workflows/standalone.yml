@@ -27,7 +27,7 @@ jobs:
       - run: npm run build
       - run: bun build mmd.js --compile --asset=dist --external vite --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile ${{ matrix.exe }}
       - if: runner.os == 'macOS'
-        run: codesign --verify mmd && file mmd
+        run: codesign --force --sign - mmd && codesign --verify mmd && file mmd
       - run: node tools/test-standalone.mjs ${{ matrix.exe }}
       - if: runner.os == 'Windows'
         shell: cmd
