@@ -47,6 +47,37 @@ mmd.cmd
 
 上述 PATH 設定只影響目前的終端機。使用 `mmd models` 列出角色，`mmd create demo.json` 建立專案。首次執行 `mmd studio` 會從 GitHub Releases 下載獨立版並核對 SHA-256，之後直接使用個人目錄下的 `.cache/hyperstage-mmd` 快取。Windows 解壓需系統內建的 tar.exe。PowerShell 若限制執行指令碼，請使用 `mmd.cmd`。
 
+### Windows 永久設定 PATH
+
+依照上方 npm 指令安裝後，選擇下列任一方式執行一次即可。CMD 和 PowerShell 共用同一份使用者 PATH，無需系統管理員權限。指令會保留現有項目，並在清單中尚未包含 `%USERPROFILE%\.local` 時將它加入開頭。
+
+**Windows CMD**
+
+```bat
+powershell.exe -NoProfile -Command "$dir = Join-Path $env:USERPROFILE '.local'; $path = [Environment]::GetEnvironmentVariable('Path', 'User'); if (($path -split ';') -notcontains $dir) { [Environment]::SetEnvironmentVariable('Path', (($dir + ';' + $path).TrimEnd(';')), 'User') }"
+```
+
+**Windows PowerShell**
+
+```powershell
+$dir = Join-Path $env:USERPROFILE '.local'
+$path = [Environment]::GetEnvironmentVariable('Path', 'User')
+if (($path -split ';') -notcontains $dir) {
+    [Environment]::SetEnvironmentVariable('Path', (($dir + ';' + $path).TrimEnd(';')), 'User')
+}
+```
+
+**驗證設定**
+
+關閉所有 Windows Terminal 視窗，從開始功能表重新開啟 CMD 或 PowerShell，執行以下指令。
+
+```bat
+where.exe mmd
+mmd --help
+```
+
+確認輸出包含使用者目錄下的 `.local\mmd.cmd`，並顯示 MMD CLI 說明。若 PowerShell 的執行原則阻擋 `mmd.ps1`，請改用 `mmd.cmd --help`。
+
 ### 從原始碼執行
 
 安裝 Node.js 22.12 以上版本，在專案根目錄執行。以下指令適用於 macOS 終端機、Windows CMD 和 PowerShell。檔名及關鍵影格請保留雙引號。建立、檢查專案及列出資源只需 Node.js。
