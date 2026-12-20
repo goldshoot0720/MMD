@@ -84,19 +84,27 @@ mmd --help
 
 依照上方 npm 指令安裝後，選擇下列任一方式執行一次即可。CMD 和 PowerShell 共用同一份使用者 PATH，無需系統管理員權限。指令會保留現有項目，並在清單中尚未包含 `%USERPROFILE%\.local` 時將它加入開頭。
 
+以下指令會通知 Windows 更新 PATH。若原先的路徑含有可展開的環境變數，例如 `%LOCALAPPDATA%\Bin`，也會保留原本的變數寫法和資料類型。
+
 **Windows CMD**
 
 ```bat
-powershell.exe -NoProfile -Command "$dir = Join-Path $env:USERPROFILE '.local'; $path = [Environment]::GetEnvironmentVariable('Path', 'User'); if (($path -split ';') -notcontains $dir) { [Environment]::SetEnvironmentVariable('Path', (($dir + ';' + $path).TrimEnd(';')), 'User') }"
+powershell.exe -NoProfile -Command "$dir = Join-Path $env:USERPROFILE '.local'; $key = Get-Item 'HKCU:\Environment'; $path = $key.GetValue('Path', ''); if (($path -split ';' -replace '\\+$') -notcontains $dir) { $raw = $key.GetValue('Path', $null, 'DoNotExpandEnvironmentNames'); $expand = $null -ne $raw -and $key.GetValueKind('Path') -eq 'ExpandString'; [Environment]::SetEnvironmentVariable('Path', ($dir + ';' + $path).TrimEnd(';'), 'User'); if ($expand) { Set-ItemProperty 'HKCU:\Environment' -Name Path -Type ExpandString -Value ($dir + ';' + $raw) } }"
 ```
 
 **Windows PowerShell**
 
 ```powershell
 $dir = Join-Path $env:USERPROFILE '.local'
-$path = [Environment]::GetEnvironmentVariable('Path', 'User')
-if (($path -split ';') -notcontains $dir) {
-    [Environment]::SetEnvironmentVariable('Path', (($dir + ';' + $path).TrimEnd(';')), 'User')
+$key = Get-Item 'HKCU:\Environment'
+$path = $key.GetValue('Path', '')
+if (($path -split ';' -replace '\\+$') -notcontains $dir) {
+    $raw = $key.GetValue('Path', $null, 'DoNotExpandEnvironmentNames')
+    $expand = $null -ne $raw -and $key.GetValueKind('Path') -eq 'ExpandString'
+    [Environment]::SetEnvironmentVariable('Path', ($dir + ';' + $path).TrimEnd(';'), 'User')
+    if ($expand) {
+        Set-ItemProperty 'HKCU:\Environment' -Name Path -Type ExpandString -Value ($dir + ';' + $raw)
+    }
 }
 ```
 

@@ -58,10 +58,17 @@ try {
     }
     console.log(baseline?.kind ?? 'No prior PATH', 'preserved after two runs');
   }
+  const installed = readPath('User');
+  const existing = { value: '%USERPROFILE%\\.local\\;%LOCALAPPDATA%\\Bin', kind: 'ExpandString' };
+  seed(existing);
+  applyExample();
+  assert.deepEqual(stored(), existing, 'Already on PATH via a variable and a trailing slash');
+  console.log('Existing equivalent entry left unchanged');
+
   // New processes inherit the runner's stale PATH unless we reload both stored scopes.
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (key.toLowerCase() === 'path') delete env[key];
-  env.Path = [readPath('Machine'), readPath('User'), dirname(process.execPath)].join(';');
+  env.Path = [readPath('Machine'), installed, dirname(process.execPath)].join(';');
   for (const [name, run] of [['cmd', runCmd], ['powershell', shell]]) {
     const found = run(locate, env).trim().toLowerCase().split(/\r?\n/);
     assert.ok(found.includes(join(dir, 'mmd.cmd').toLowerCase()), found.join(', '));
@@ -69,6 +76,9 @@ try {
       assert.match(run(command, env), /HyperStage MMD/);
       console.log(name, command, 'OK');
     }
+    run(`mmd create ${name}.json --model 10 --motion dance`, env);
+    assert.match(run(`mmd check ${name}.json`, env), /OK .* dance/);
+    console.log(name, 'project round trip OK');
   }
 } finally {
   seed(old);
