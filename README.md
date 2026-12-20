@@ -11,25 +11,11 @@ node mmd.js --help
 node mmd.js models
 node mmd.js create "舞台 demo.json" --model 10 --motion dance --theme blue --key "0,-90,0,1" --key "12,90,0,1"
 node mmd.js check "舞台 demo.json"
-node mmd.js list
-node mmd.js play s024
 ```
 
-範例讓鋒兄在 12 秒內從 -90° 轉到 90°。每個 `--key` 依序指定秒數、朝向、高度、大小。可加上 `--speed 1.5` 或 `--light 120`。輸出位置相對於目前目錄，檔案已存在時會停止。成功結束代碼為 0，錯誤為 1。播放需要下節的 ffplay。
+範例讓鋒兄在 12 秒內從 -90° 轉到 90°。每個 `--key` 依序指定秒數、朝向、高度、大小。可加上 `--speed 1.5` 或 `--light 120`。輸出位置相對於目前目錄，檔案已存在時會停止。成功結束代碼為 0，錯誤為 1。
 
 如需 3D 預覽，先執行 `npm ci`（Windows 也可用 `npm.cmd ci`），再執行 `node mmd.js studio`。瀏覽器開啟後選「編輯器」，將 JSON 拖進舞台。按 Ctrl+C 關閉伺服器。
-
-## NewEffects CLI
-
-在 macOS 終端機、Windows CMD 或 PowerShell 進入專案根目錄。需要 Node.js 22.12+ 和含 ffplay 的 FFmpeg，CLI 可直接執行，無需啟動網頁。macOS 可用 `brew install ffmpeg`，Windows 請將含 `ffplay.exe` 的 bin 目錄加入 PATH，重新開啟終端機。
-
-```sh
-ffplay -version
-node neweffects.js list
-node neweffects.js play s024
-```
-
-用 Ctrl+C 停止。每首歌依序列出中文、英文、日文、粵文 ID，例如 `s024`、`s024-en`、`s024-ja`、`s024-yue`。也可用 `npm run neweffects -- play wedding`。歌詞按 ffplay 回報的播放位置逐句捲動，♪ 表示兩句之間的空檔。Windows 若出現亂碼，可先執行 `chcp 65001`。
 
 ## 啟動
 

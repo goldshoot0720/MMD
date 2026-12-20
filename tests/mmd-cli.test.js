@@ -14,10 +14,8 @@ function tempFile(t) {
   return join(dir, '舞台 demo.json');
 }
 
-test('CLI lists models and songs and rejects unknown commands', () => {
+test('CLI lists models and rejects unknown commands', () => {
   assert.match(run('models').stdout, /10 FBX 鋒兄/);
-  assert.match(run('list').stdout, /s024-en/);
-  assert.equal(run('play', 'invalid').status, 1);
   assert.equal(run('unknown').status, 1);
 });
 

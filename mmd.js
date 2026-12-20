@@ -8,8 +8,6 @@ const help = `HyperStage MMD · node mmd.js
   models                         列出角色 ID
   create FILE.json [選項]        建立 12 秒舞台，不覆寫檔案
   check FILE.json                驗證並顯示舞台摘要
-  list                           列出歌曲
-  play ID                        播放並顯示歌詞（需要 ffplay）
   studio                         開啟本機 3D 編輯器（需要 npm ci）
 
   --model ID                     預設 1
@@ -55,11 +53,6 @@ function create(args) {
 }
 
 async function main(command = 'help', ...args) {
-  if (command === 'list' || command === 'play') {
-    // The existing player reads the same command and arguments from process.argv.
-    await import('./neweffects.js');
-    return;
-  }
   if (command === 'create') {
     await create(args);
     console.log('已建立舞台專案');
