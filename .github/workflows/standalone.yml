@@ -1,0 +1,60 @@
+name: MMD standalone
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, platform: macOS-arm64, exe: mmd }
+          - { os: macos-15-intel, platform: macOS-x64, exe: mmd }
+          - { os: windows-latest, platform: Windows-x64, exe: mmd.exe }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: bun build mmd.js --compile --asset=dist --external vite --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile ${{ matrix.exe }}
+      - if: runner.os == 'macOS'
+        run: codesign --verify mmd && file mmd
+      - run: node tools/test-standalone.mjs ${{ matrix.exe }}
+      - if: runner.os == 'Windows'
+        shell: cmd
+        run: mmd.exe models
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: .\mmd.exe models
+      - run: python -m zipfile -c MMD-CLI-${{ matrix.platform }}.zip ${{ matrix.exe }} node_modules/three/LICENSE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: MMD-CLI-*.zip
+          compression-level: 0
+          retention-days: 2
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Prepare release for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum MMD-CLI-*.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release create cli-v1.3.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --notes "MMD CLI" --title "MMD CLI v1.3.0 · macOS & Windows" MMD-CLI-*.zip SHA256SUMS.txt

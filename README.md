@@ -4,6 +4,21 @@
 
 ## MMD CLI
 
+### 獨立執行檔
+
+從 [GitHub Releases](https://github.com/goldshoot0720/MMD/releases/tag/cli-v1.3.0) 下載符合電腦架構的 ZIP 並解壓縮。Apple Silicon 選 macOS-arm64，Intel Mac 選 macOS-x64，Windows 64 位元選 Windows-x64。無須安裝 Node.js 或 Bun。請在解壓縮目錄執行。
+
+| 功能 | macOS 終端機 | Windows CMD / PowerShell |
+| --- | --- | --- |
+| 列出模型 | `./mmd models` | `.\mmd.exe models` |
+| 建立舞台 | `./mmd create demo.json --model 10 --motion dance` | `.\mmd.exe create demo.json --model 10 --motion dance` |
+| 檢查舞台 | `./mmd check demo.json` | `.\mmd.exe check demo.json` |
+| 開啟編輯器 | `./mmd studio` | `.\mmd.exe studio` |
+
+`studio` 會在本機提供內嵌的編輯器、模型和音訊。若瀏覽器未自動開啟，請使用終端機顯示的網址。按 Ctrl+C 結束。macOS 若解壓後缺少執行權限，可執行 `chmod +x ./mmd`。
+
+### 從原始碼執行
+
 安裝 Node.js 22.12 以上版本，在專案根目錄執行。以下指令適用於 macOS 終端機、Windows CMD 和 PowerShell。檔名及關鍵影格請保留雙引號。建立、檢查專案及列出資源只需 Node.js。
 
 ```sh

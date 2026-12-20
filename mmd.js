@@ -4,11 +4,13 @@ import { parseArgs } from 'node:util';
 import { models, modelById } from './src/catalog.js';
 import { DEFAULT_POSE, MOTIONS, PALETTES, SPEEDS, KEY_SNAP, validProject } from './src/project.js';
 
-const help = `HyperStage MMD · node mmd.js
+const standalone = typeof Bun !== 'undefined' && Bun.embeddedFiles.length > 0;
+const cli = standalone ? (process.platform === 'win32' ? 'mmd.exe' : './mmd') : 'node mmd.js';
+const help = `HyperStage MMD · ${cli}
   models                         列出角色 ID
   create FILE.json [選項]        建立 12 秒舞台，不覆寫檔案
   check FILE.json                驗證並顯示舞台摘要
-  studio                         開啟本機 3D 編輯器（需要 npm ci）
+  studio                         開啟本機 3D 編輯器${standalone ? '' : '（需要 npm ci）'}
 
   --model ID                     預設 1
   --motion ${MOTIONS.join('|')}
@@ -48,7 +50,7 @@ function create(args) {
     keys, time: 0, light: Number(values.light ?? 100), speed: Number(values.speed ?? 1),
     loop: true, grid: true, orbit: false, camera: [0, 2.4, 7.8], target: [0, 1.35, 0]
   };
-  if (!validProject(project)) throw new Error('模型或舞台參數無效，請查看 node mmd.js --help');
+  if (!validProject(project)) throw new Error(`模型或舞台參數無效，請查看 ${cli} --help`);
   return writeFile(positionals[0], JSON.stringify(project, null, 2) + '\n', { flag: 'wx' });
 }
 
@@ -71,6 +73,10 @@ async function main(command = 'help', ...args) {
       return;
     }
     if (command === 'studio') {
+      if (standalone) {
+        const { studio } = await import('./src/embedded-studio.js');
+        return studio();
+      }
       const { createServer } = await import('vite');
       const server = await createServer({
         root: import.meta.dirname, server: { host: '127.0.0.1', open: '/v2.html' }
@@ -80,7 +86,7 @@ async function main(command = 'help', ...args) {
       return;
     }
   }
-  throw new Error('指令或參數錯誤，請查看 node mmd.js --help');
+  throw new Error(`指令或參數錯誤，請查看 ${cli} --help`);
 }
 
 try {
