@@ -5,9 +5,10 @@ permissions:
 jobs:
   cli:
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, shell: 'zsh -e {0}' }
+          - { os: macos-latest, shell: zsh }
           - { os: windows-latest, shell: cmd }
           - { os: windows-latest, shell: powershell }
     runs-on: ${{ matrix.os }}
@@ -16,9 +17,28 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test tests/mmd-cli.test.js
-        shell: ${{ matrix.shell }}
-      - run: node mmd.js create "stage demo.json" --model 10 --motion dance --key "0,-90,0,1" --key "12,90,0,1"
-        shell: ${{ matrix.shell }}
-      - run: node mmd.js check "stage demo.json"
-        shell: ${{ matrix.shell }}
+      - name: Test CLI in zsh
+        if: matrix.shell == 'zsh'
+        shell: zsh -e {0}
+        run: |
+          node --test tests/mmd-cli.test.js
+          node mmd.js create "stage demo.json" --model 10 --motion dance --key "0,-90,0,1" --key "12,90,0,1"
+          node mmd.js check "stage demo.json"
+      - name: Test CLI in cmd
+        if: matrix.shell == 'cmd'
+        shell: cmd
+        run: |
+          node --test tests/mmd-cli.test.js
+          if errorlevel 1 exit /b 1
+          node mmd.js create "stage demo.json" --model 10 --motion dance --key "0,-90,0,1" --key "12,90,0,1"
+          if errorlevel 1 exit /b 1
+          node mmd.js check "stage demo.json"
+      - name: Test CLI in powershell
+        if: matrix.shell == 'powershell'
+        shell: powershell
+        run: |
+          node --test tests/mmd-cli.test.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node mmd.js create "stage demo.json" --model 10 --motion dance --key "0,-90,0,1" --key "12,90,0,1"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node mmd.js check "stage demo.json"
