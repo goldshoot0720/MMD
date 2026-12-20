@@ -47,6 +47,39 @@ mmd.cmd
 
 上述 PATH 設定只影響目前的終端機。使用 `mmd models` 列出角色，`mmd create demo.json` 建立專案。首次執行 `mmd studio` 會從 GitHub Releases 下載獨立版並核對 SHA-256，之後直接使用個人目錄下的 `.cache/hyperstage-mmd` 快取。Windows 解壓需系統內建的 tar.exe。PowerShell 若限制執行指令碼，請使用 `mmd.cmd`。
 
+### macOS 終端機永久設定 PATH
+
+依照上方 npm 指令安裝後，執行 `echo "$SHELL"` 確認使用的 Shell，再選擇對應的指令。以下設定會將 `$HOME/.local/bin` 加入 PATH，重複執行時會跳過已寫入的相同設定。
+
+**Zsh（`/bin/zsh`）**
+
+```sh
+grep -Fqx 'export PATH="$HOME/.local/bin:$PATH"' ~/.zshrc 2>/dev/null || printf '\n%s\n' 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+```
+
+**Bash（`/bin/bash`，登入式 Shell）**
+
+```sh
+profile="$HOME/.bash_profile"
+if [ ! -f "$profile" ]; then
+  if [ -f "$HOME/.bash_login" ]; then
+    profile="$HOME/.bash_login"
+  elif [ -f "$HOME/.profile" ]; then
+    profile="$HOME/.profile"
+  fi
+fi
+grep -Fqx 'export PATH="$HOME/.local/bin:$PATH"' "$profile" 2>/dev/null || printf '\n%s\n' 'export PATH="$HOME/.local/bin:$PATH"' >> "$profile"
+```
+
+**驗證設定**
+
+開啟新的終端機視窗，執行以下指令。第一行應顯示家目錄下的 `.local/bin/mmd` 完整路徑，第二行應顯示 MMD CLI 說明。
+
+```sh
+command -v mmd
+mmd --help
+```
+
 ### Windows 永久設定 PATH
 
 依照上方 npm 指令安裝後，選擇下列任一方式執行一次即可。CMD 和 PowerShell 共用同一份使用者 PATH，無需系統管理員權限。指令會保留現有項目，並在清單中尚未包含 `%USERPROFILE%\.local` 時將它加入開頭。
